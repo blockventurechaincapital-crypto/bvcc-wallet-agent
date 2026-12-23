@@ -112,7 +112,7 @@ export default function CancelRecoveryPage() {
 
       // 6. Face ID
       const signature = await signUserOpHash({
-        client: publicClient, network, walletAddress: walletAddress as Address, credentialId, userOpHash,
+        client: publicClient, network, walletAddress: walletAddress as Address, credentialId, userOp, userOpHash,
       })
 
       // 8. Bundler (o fallback wallet conectada)

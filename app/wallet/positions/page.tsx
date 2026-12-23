@@ -9,6 +9,8 @@ import { executeWithFaceId } from '@/lib/executeUserOp'
 import { buildClaimCall, buildCloseCall } from '@/lib/claimFees'
 import { isFullRange, priceAtTick } from '@/lib/tickMath'
 import { useI18n } from '@/lib/i18n/I18nContext'
+import { useWalletType } from '@/lib/useWalletType'
+import { quantumErrorText } from '@/lib/quantum/errors'
 
 const GOLD = '#D4AF37'
 
@@ -235,6 +237,10 @@ export default function PositionsPage() {
   const submitUserOp = useSubmitUserOp()
   const { t } = useI18n()
   const { items, loading, error, reload } = useLpPositions(address)
+  // A BVCC Quantum Wallet signs on its USB device (executeWithFaceId routes it there): no passkey.
+  const { walletType } = useWalletType()
+  const isQuantum = walletType === 2
+  const canSign = !!address && (isQuantum || !!credentialId)
   const [busy, setBusy] = useState<string | null>(null)
   const [done, setDone] = useState<Record<string, boolean>>({})
   const [closing, setClosing] = useState<LpPosition | null>(null)
@@ -245,23 +251,23 @@ export default function PositionsPage() {
   const openClose = (p: LpPosition) => { setClosing(p); setPct(100); setCloseError('') }
 
   const confirmClose = async () => {
-    if (!closing || !address || !credentialId) return
+    if (!closing || !address || !canSign) return
     setCloseBusy(true)
     setCloseError('')
     try {
-      const call = buildCloseCall(closing, address as Address, network.chainId, pct * 100)
+      const call = buildCloseCall(closing, address as Address, network.chainId, pct * 100, 50, isQuantum)
       await executeWithFaceId({ network, walletAddress: address as Address, credentialId, calls: [call], submitUserOp })
       setClosing(null)
       setTimeout(reload, 2500)
     } catch (e) {
-      setCloseError(e instanceof Error ? e.message : String(e))
+      setCloseError(isQuantum ? quantumErrorText(t, e) : e instanceof Error ? e.message : String(e))
     } finally {
       setCloseBusy(false)
     }
   }
 
   const claim = async (p: LpPosition) => {
-    if (!address || !credentialId) return
+    if (!address || !canSign) return
     const key = `${p.version}-${p.tokenId}`
     setBusy(key)
     try {
@@ -270,7 +276,7 @@ export default function PositionsPage() {
       setDone((d) => ({ ...d, [key]: true }))
       setTimeout(reload, 2500)
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e))
+      alert(isQuantum ? quantumErrorText(t, e) : e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(null)
     }

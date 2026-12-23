@@ -19,6 +19,7 @@ export const allowances = {
       riskUnlimited: 'Unlimited allowance',
       connectFirst: 'No active wallet.',
       faceIdHint: 'Revoking signs a transaction with your biometrics.',
+      deviceHint: 'Revoking signs a transaction on your BVCC Quantum Wallet: check REVOKE, the token and the spender on its screen before you hold APPROVE.',
     },
   },
   es: {
@@ -41,6 +42,7 @@ export const allowances = {
       riskUnlimited: 'Allowance ilimitada',
       connectFirst: 'No hay wallet activa.',
       faceIdHint: 'Revocar firma una transacción con tu biometría.',
+      deviceHint: 'Revocar firma una transacción en tu BVCC Quantum Wallet: comprueba en su pantalla REVOKE, el token y el spender antes de mantener APPROVE.',
     },
   },
 }

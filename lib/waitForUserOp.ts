@@ -26,6 +26,26 @@ export type UserOpOutcome =
   | { estado: 'reemplazada'; hash: Hex; nuevoHash?: Hex }
   | { estado: 'pendiente'; hash: Hex }
 
+/** El UserOperationEvent de `wallet` en unos logs (o el primero que haya, sin `wallet`). */
+export function readUserOpEvent(
+  logs: readonly { data: Hex; topics: [] | [Hex, ...Hex[]] }[],
+  wallet?: Address | null,
+): { success: boolean; actualGasCost: bigint } | null {
+  for (const log of logs) {
+    try {
+      const ev = decodeEventLog({ abi: ENTRYPOINT_ABI, data: log.data, topics: log.topics })
+      if (ev.eventName !== 'UserOperationEvent') continue
+      const args = ev.args as unknown as { sender: Address; success: boolean; actualGasCost: bigint }
+      // Con varias operaciones en la misma transacción, quedarse con la nuestra.
+      if (wallet && args.sender.toLowerCase() !== wallet.toLowerCase()) continue
+      return { success: args.success, actualGasCost: args.actualGasCost }
+    } catch {
+      // Log de otro contrato (transferencias del token, etc.): se ignora.
+    }
+  }
+  return null
+}
+
 /** Por defecto 3 minutos: sobra en L2 y es razonable en L1 sin dar un falso error. */
 const ESPERA_MS = 180_000
 
@@ -61,19 +81,11 @@ export async function waitForUserOp(
   if (receipt.status !== 'success') return { estado: 'fallida', hash, donde: 'validacion' }
 
   // La transacción se minó, pero eso NO basta: hay que leer el UserOperationEvent.
-  for (const log of receipt.logs) {
-    try {
-      const ev = decodeEventLog({ abi: ENTRYPOINT_ABI, data: log.data, topics: log.topics })
-      if (ev.eventName !== 'UserOperationEvent') continue
-      const args = ev.args as unknown as { sender: Address; success: boolean; actualGasCost: bigint }
-      // Con varias operaciones en la misma transacción, quedarse con la nuestra.
-      if (opts.wallet && args.sender.toLowerCase() !== opts.wallet.toLowerCase()) continue
-      return args.success
-        ? { estado: 'confirmada', hash, gasCost: args.actualGasCost }
-        : { estado: 'fallida', hash, donde: 'ejecucion' }
-    } catch {
-      // Log de otro contrato (transferencias del token, etc.): se ignora.
-    }
+  const op = readUserOpEvent(receipt.logs, opts.wallet)
+  if (op) {
+    return op.success
+      ? { estado: 'confirmada', hash, gasCost: op.actualGasCost }
+      : { estado: 'fallida', hash, donde: 'ejecucion' }
   }
 
   // Sin evento no se puede afirmar que saliera bien. Antes que mentir, pendiente.

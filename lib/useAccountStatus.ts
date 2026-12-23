@@ -8,7 +8,7 @@ import { rpcTransport } from './rpc'
 
 export type AccountStatus = {
   deployed: boolean
-  walletType: 0 | 1
+  walletType: 0 | 1 | 2  // 2 = BVCC Quantum Wallet
   nonce: number          // nº de operaciones ejecutadas
   guardianCount: number  // guardians no-cero (de 3)
 }
@@ -35,7 +35,7 @@ async function fetchStatus(address: string, network: NetworkConfig): Promise<Acc
 
   return {
     deployed: true,
-    walletType: wType === 1 ? 1 : 0,
+    walletType: wType === 1 ? 1 : wType === 2 ? 2 : 0,
     nonce: Number(nonce as bigint),
     guardianCount,
   }

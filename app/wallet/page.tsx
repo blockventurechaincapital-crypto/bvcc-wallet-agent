@@ -14,6 +14,7 @@ import { useWalletType } from '@/lib/useWalletType'
 import RecoveryBanner from '@/components/RecoveryBanner'
 import RecentTransactions from '@/components/RecentTransactions'
 import AccountStatusCard from '@/components/AccountStatusCard'
+import QuantumBoardCard from '@/components/QuantumBoardCard'
 import AgentsCard from '@/components/AgentsCard'
 import Sparkline from '@/components/Sparkline'
 import TokenDetailModal from '@/components/TokenDetailModal'
@@ -440,6 +441,7 @@ export default function WalletPage() {
             </div>{/* /dash-left */}
 
             <div className="dash-right">
+              <QuantumBoardCard address={address} />
               <AccountStatusCard address={address} />
               {walletType === 1 && <AgentsCard address={address} />}
             </div>{/* /dash-right */}

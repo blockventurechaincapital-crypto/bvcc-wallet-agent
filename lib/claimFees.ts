@@ -77,7 +77,7 @@ const V3_CLOSE_ABI = [
  * salida; esto es dinero saliendo del pool, no una consulta.
  */
 export function buildCloseCall(
-  p: LpPosition, recipient: Address, chainId: number, bps: number, slippageBps = 50,
+  p: LpPosition, recipient: Address, chainId: number, bps: number, slippageBps = 50, burnInOne = false,
 ): ExecCall {
   const share = BigInt(Math.max(1, Math.min(10000, Math.round(bps))))
   const liquidity = (p.liquidity * share) / 10000n
@@ -100,8 +100,20 @@ export function buildCloseCall(
     return { target: V3_NFPM[chainId], callData }
   }
 
+  // v4, entera y `burnInOne` (BVCC Quantum Wallet: es la forma que su dispositivo lee):
+  // BURN_POSITION(0x03) retira toda la liquidez con los mismos mínimos y quema el NFT, y
+  // TAKE_PAIR(0x11) manda lo retirado al recipient. Equivale a lo de abajo en una acción menos.
+  if (full && burnInOne) {
+    const unlock = encodeAbiParameters(parseAbiParameters('bytes actions, bytes[] params'), ['0x0311', [
+      encodeAbiParameters(parseAbiParameters('uint256 tokenId, uint128 amount0Min, uint128 amount1Min, bytes hookData'), [p.tokenId, min0, min1, '0x']),
+      encodeAbiParameters(parseAbiParameters('address currency0, address currency1, address recipient'), [p.token0, p.token1, recipient]),
+    ]])
+    const data = encodeFunctionData({ abi: V4_MODIFY_ABI, functionName: 'modifyLiquidities', args: [unlock, deadline] })
+    return { target: V4_PM[chainId], callData: data }
+  }
+
   // v4: DECREASE_LIQUIDITY(0x01) + TAKE_PAIR(0x11), y BURN_POSITION(0x03) si se cierra
-  // entera. El burn de v4 exige que la posición ya esté vacía, así que va el último.
+  // entera, el último, cuando la posición ya está vacía.
   const actions = (full ? '0x011103' : '0x0111') as Hex
   const params: Hex[] = [
     encodeAbiParameters(

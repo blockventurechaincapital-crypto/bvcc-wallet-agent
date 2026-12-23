@@ -1,6 +1,6 @@
 'use client'
 import { createPublicClient, type Address } from 'viem'
-import { USEROP_TOTAL_GAS } from './executeUserOp'
+import { userOpTotalGas } from './executeUserOp'
 import { suggestGasFees } from './gasFees'
 import type { NetworkConfig } from './networks'
 import { rpcTransport } from './rpc'
@@ -38,6 +38,8 @@ export interface PrefundNeed {
 export async function getPrefundNeed(
   walletAddress: Address,
   network: NetworkConfig,
+  /** Gas of one userOp. Default: what `walletAddress`'s signer needs (lib/executeUserOp.ts). */
+  totalGas?: bigint,
 ): Promise<PrefundNeed> {
   const client = createPublicClient({ chain: network.viemChain, transport: rpcTransport(network) })
 
@@ -53,7 +55,7 @@ export async function getPrefundNeed(
     suggestGasFees(client, network.chainId),
   ])
 
-  const required = USEROP_TOTAL_GAS * fees.maxFeePerGas
+  const required = (totalGas ?? userOpTotalGas(walletAddress)) * fees.maxFeePerGas
   const available = balance + deposit
   const target = required * SAFETY_FACTOR
 

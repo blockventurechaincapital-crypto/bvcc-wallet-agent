@@ -6,6 +6,8 @@ import {
   parseUnits, formatUnits, type Address, type Hex,
 } from 'viem'
 import { signUserOpHash } from '@/lib/walletGeneration'
+import { signerGas } from '@/lib/quantum/wallet'
+import { quantumErrorText } from '@/lib/quantum/errors'
 import { parseEthAmount } from '@/lib/send'
 import { BVCC_WALLET_ABI } from '@/lib/abis'
 import { ENTRYPOINT_ADDRESS, ENTRYPOINT_ABI, BATCH_MODE } from '@/lib/entrypoint'
@@ -464,13 +466,15 @@ function SwapPageInner() {
         gasOverride ?? await suggestGasFees(publicClient, network.chainId)
 
       // ── 4. UserOp ─────────────────────────────────────────────────────────
+      const swapGas = signerGas(walletAddress, { verification: 600_000n, preVerification: 80_000n })
       const userOp = {
         sender:            walletAddress as Address,
         nonce,
         initCode:          '0x' as Hex,
         callData,
-        accountGasLimits:  packBytes32(600_000n, 1_200_000n), // verificationGas | callGas
-        preVerificationGas: 80_000n,
+        // verificationGas | callGas. La BVCC Quantum Wallet necesita más verificación (ML-DSA-65).
+        accountGasLimits:  packBytes32(swapGas.verification, 1_200_000n),
+        preVerificationGas: swapGas.preVerification,
         gasFees:           packBytes32(maxPriorityFeePerGas, maxFeePerGas),
         paymasterAndData:  '0x' as Hex,
         signature:         '0x' as Hex,
@@ -487,7 +491,7 @@ function SwapPageInner() {
       // ── 6. Face ID ────────────────────────────────────────────────────────
       setStatus('signing')
       const signature = await signUserOpHash({
-        client: publicClient, network, walletAddress: walletAddress as Address, credentialId, userOpHash,
+        client: publicClient, network, walletAddress: walletAddress as Address, credentialId, userOp, userOpHash,
       })
 
       // ── 8. Bundler (o fallback wallet conectada) ──────────────────────────
@@ -516,7 +520,7 @@ function SwapPageInner() {
         : 'unknown',
       )
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : String(err))
+      setErrorMsg(quantumErrorText(t, err))
       setStatus('error')
     }
   }
@@ -528,7 +532,7 @@ function SwapPageInner() {
   const btnLabel = () => {
     if (status === 'quoting')  return t('swap.statusQuoting')
     if (status === 'building') return t('swap.statusBuilding')
-    if (status === 'signing')  return t('swap.statusSigning')
+    if (status === 'signing')  return walletType === 2 ? t('quantum.waitingDevice') : t('swap.statusSigning')
     if (status === 'sending')  return t('swap.statusSending')
     return `${t('common.swap')} ${fromLabel} → ${toLabel}`
   }

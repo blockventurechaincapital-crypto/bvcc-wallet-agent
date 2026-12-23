@@ -8,6 +8,7 @@ import type { SubmitUserOpPayload } from './useSubmitUserOp'
 import { waitForUserOp } from './waitForUserOp'
 import { suggestGasFees } from './gasFees'
 import { rpcTransport } from './rpc'
+import { signerGas } from './quantum/wallet'
 
 // Una llamada del batch ERC-7821 (target + value + calldata).
 export type ExecCall = { target: Address; value?: bigint; callData?: Hex }
@@ -20,6 +21,18 @@ export const USEROP_CALL_GAS = 500_000n
 export const USEROP_PREVERIFICATION_GAS = 80_000n
 export const USEROP_TOTAL_GAS =
   USEROP_VERIFICATION_GAS + USEROP_CALL_GAS + USEROP_PREVERIFICATION_GAS
+
+/** Verification and preVerification gas of `wallet`'s signer: the passkey's (above) or, for a
+ *  BVCC Quantum Wallet, the USB device's ML-DSA-65 signature (lib/quantum/wallet.ts). */
+export function walletSignerGas(wallet: string | null | undefined, callData?: Hex): { verification: bigint; preVerification: bigint } {
+  return signerGas(wallet, { verification: USEROP_VERIFICATION_GAS, preVerification: USEROP_PREVERIFICATION_GAS }, callData)
+}
+
+/** Total gas the EntryPoint reserves (x maxFeePerGas) for one of `wallet`'s operations. */
+export function userOpTotalGas(wallet: string | null | undefined, callGas: bigint = USEROP_CALL_GAS): bigint {
+  const g = walletSignerGas(wallet)
+  return g.verification + callGas + g.preVerification
+}
 
 function packBytes32(hi: bigint, lo: bigint): Hex {
   return `0x${((hi << 128n) | lo).toString(16).padStart(64, '0')}` as Hex
@@ -60,14 +73,15 @@ export async function executeWithFaceId(opts: {
   const callData = encodeFunctionData({ abi: BVCC_WALLET_ABI, functionName: 'execute', args: [BATCH_MODE, executionData] })
 
   const { maxFeePerGas, maxPriorityFeePerGas } = await suggestGasFees(publicClient, network.chainId)
+  const gas = walletSignerGas(walletAddress, callData)
 
   const userOp = {
     sender: walletAddress,
     nonce,
     initCode: '0x' as Hex,
     callData,
-    accountGasLimits: packBytes32(USEROP_VERIFICATION_GAS, opts.callGasLimit ?? USEROP_CALL_GAS),
-    preVerificationGas: USEROP_PREVERIFICATION_GAS,
+    accountGasLimits: packBytes32(gas.verification, opts.callGasLimit ?? USEROP_CALL_GAS),
+    preVerificationGas: gas.preVerification,
     gasFees: packBytes32(maxPriorityFeePerGas, maxFeePerGas),
     paymasterAndData: '0x' as Hex,
     signature: '0x' as Hex,
@@ -78,7 +92,7 @@ export async function executeWithFaceId(opts: {
   }) as Hex
 
   const signature = await signUserOpHash({
-    client: publicClient, network, walletAddress, credentialId, userOpHash,
+    client: publicClient, network, walletAddress, credentialId, userOp, userOpHash,
   })
 
   const { txHash } = await submitUserOp({

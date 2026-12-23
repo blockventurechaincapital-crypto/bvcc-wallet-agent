@@ -5,7 +5,7 @@ import { isAddress, createPublicClient, encodeAbiParameters, encodeFunctionData,
 import { signUserOpHash } from '@/lib/walletGeneration'
 import { BVCC_WALLET_ABI } from '@/lib/abis'
 import { ENTRYPOINT_ADDRESS, ENTRYPOINT_ABI, BATCH_MODE } from '@/lib/entrypoint'
-import { USEROP_TOTAL_GAS, USEROP_VERIFICATION_GAS, USEROP_CALL_GAS, USEROP_PREVERIFICATION_GAS } from '@/lib/executeUserOp'
+import { USEROP_CALL_GAS, userOpTotalGas, walletSignerGas } from '@/lib/executeUserOp'
 import { useWalletAddress } from '@/lib/useWalletAddress'
 import { useNetwork } from '@/lib/NetworkContext'
 import { useTokens, type WalletToken } from '@/lib/useTokens'
@@ -18,6 +18,7 @@ import { waitForUserOp, txUrl, type UserOpOutcome } from '@/lib/waitForUserOp'
 import { suggestGasFees, type GasFees } from '@/lib/gasFees'
 import { GasAdvanced } from '@/components/GasAdvanced'
 import { rpcTransport } from '@/lib/rpc'
+import { quantumErrorText } from '@/lib/quantum/errors'
 
 // `sent` es el estado nuevo: la transacción salió pero todavía no sabemos si la
 // operación se hizo. Antes se pasaba directamente a `success` con el hash en la
@@ -225,8 +226,9 @@ function SendPageInner() {
   const gasReserve = useMemo(() => {
     const fees = gasOverride ?? gasSugerido
     if (!fees || fees.maxFeePerGas <= 0n) return RESERVA_SUELO
-    return USEROP_TOTAL_GAS * fees.maxFeePerGas * RESERVA_OPERACIONES
-  }, [gasOverride, gasSugerido])
+    // Con la BVCC Quantum Wallet la verificación ML-DSA-65 pide ~10 veces más gas.
+    return userOpTotalGas(walletAddress) * fees.maxFeePerGas * RESERVA_OPERACIONES
+  }, [gasOverride, gasSugerido, walletAddress])
 
   // Solo para explicar el número: se apaga en cuanto el usuario teclea.
   const [maxUsed, setMaxUsed] = useState(false)
@@ -322,8 +324,8 @@ function SendPageInner() {
         callData,
         // Los mismos límites con los que se calcula la reserva de MAX: si se
         // escribieran aquí a mano, acabarían divergiendo de ella.
-        accountGasLimits: packBytes32(USEROP_VERIFICATION_GAS, USEROP_CALL_GAS),
-        preVerificationGas: USEROP_PREVERIFICATION_GAS,
+        accountGasLimits: packBytes32(walletSignerGas(walletAddress).verification, USEROP_CALL_GAS),
+        preVerificationGas: walletSignerGas(walletAddress).preVerification,
         gasFees: packBytes32(maxPriorityFeePerGas, maxFeePerGas),
         paymasterAndData: '0x' as Hex,
         signature: '0x' as Hex,
@@ -340,7 +342,7 @@ function SendPageInner() {
       // ── 6. Face ID ──────────────────────────────────────────────────────────
       setStatus('signing')
       const signature = await signUserOpHash({
-        client: publicClient, network, walletAddress: walletAddress as Address, credentialId, userOpHash,
+        client: publicClient, network, walletAddress: walletAddress as Address, credentialId, userOp, userOpHash,
       })
 
       // ── 8. Submit via server bundler ────────────────────────────────────────
@@ -370,16 +372,16 @@ function SendPageInner() {
         : 'unknown',
       )
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : String(err))
+      setErrorMsg(quantumErrorText(t, err))
       setStatus('error')
     }
   }
 
   const statusLabel = () => {
     if (status === 'building') return t('send.statusBuilding')
-    if (status === 'signing') return t('send.statusSigning')
+    if (status === 'signing') return walletType === 2 ? t('quantum.waitingDevice') : t('send.statusSigning')
     if (status === 'sending') return t('send.statusSending')
-    return t('send.confirmFaceId')
+    return walletType === 2 ? t('quantum.signWithDevice') : t('send.confirmFaceId')
   }
 
   // ── Resultado ───────────────────────────────────────────────────────────────

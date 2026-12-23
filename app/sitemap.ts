@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/docs',
     '/docs/recovery',
     '/docs/migrate',
+    '/docs/quantum',
     '/docs/connect-ai',
     '/docs/agent-permissions',
     '/docs/agent-integration',

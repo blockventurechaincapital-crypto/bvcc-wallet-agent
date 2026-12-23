@@ -37,6 +37,9 @@ const PERMISSIONS_POLICY = [
   'midi=()',
   'payment=()',
   'picture-in-picture=()',
+  // Web Serial: la BVCC Quantum Wallet (lib/quantum) se conecta por USB serie. Solo
+  // el propio documento; ningún iframe (las dApps embebidas) puede pedir el puerto.
+  'serial=(self)',
   'usb=()',
   'xr-spatial-tracking=()',
 ].join(', ')

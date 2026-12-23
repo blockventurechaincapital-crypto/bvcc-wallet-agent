@@ -4,8 +4,12 @@ import { ENTRYPOINT_ADDRESS, ENTRYPOINT_ABI } from '@/lib/entrypoint'
 import { getNetwork } from '@/lib/networks'
 import { DEFAULT_NETWORK } from '@/lib/networks'
 import type { NetworkConfig } from '@/lib/networks'
+import {
+  QUANTUM_ACCOUNT_ABI, QUANTUM_WALLET_FACTORY_ABI, QUANTUM_WALLET_TYPE, cloneRuntimeCode, quantumPreVerificationFloor,
+} from '@/lib/quantum/contracts'
+import { isV4WalletCode, isV5WalletCode } from '@/lib/walletCode'
 
-// walletType(): BVCCSmartWalletV1 → 0, BVCCAgentWalletV1 → 1
+// walletType(): BVCCSmartWalletV1 → 0, BVCCAgentWalletV1 → 1, BVCC Quantum Wallet → 2
 const WALLET_TYPE_ABI = [{
   name: 'walletType',
   type: 'function',
@@ -13,6 +17,22 @@ const WALLET_TYPE_ABI = [{
   outputs: [{ name: '', type: 'uint8' }],
   stateMutability: 'view',
 }] as const
+
+// The logic a V5 factory clones (BVCCSmartWalletV5 / BVCCAgentWalletV5), read once per
+// network and factory: the code a V5 passkey wallet must hold is a clone of it.
+const FACTORY_IMPLEMENTATION_ABI = [{
+  name: 'implementation', type: 'function', inputs: [], outputs: [{ name: '', type: 'address' }], stateMutability: 'view',
+}] as const
+const v5Logic = new Map<string, `0x${string}`>()
+async function v5LogicOf(publicClient: ReturnType<typeof createPublicClient>, chainId: number, factory: `0x${string}`) {
+  const key = chainId + ':' + factory.toLowerCase()
+  let logic = v5Logic.get(key)
+  if (!logic) {
+    logic = await publicClient.readContract({ address: factory, abi: FACTORY_IMPLEMENTATION_ABI, functionName: 'implementation' })
+    v5Logic.set(key, logic)
+  }
+  return logic
+}
 
 // ───────────────────────────────────────────────────────────────────────────
 // Topes de gas
@@ -27,6 +47,10 @@ const WALLET_TYPE_ABI = [{
 //                         y el usuario puede subirlo en Ajustes sin límite (lib/wcCalls.ts:45)
 //   preVerificationGas    80k (todas) · 300k (agentes)
 const MAX_VERIFICATION_GAS = 2_000_000n
+// BVCC Quantum Wallet (walletType 2): verificar ML-DSA-65 en cadena cuesta 3.789.062 como
+// mínimo y la app firma 3.900.000 (lib/quantum/wallet.ts). Este techo solo vale para esas
+// cuentas, y solo después de comprobar que el remitente es un clon exacto de nuestra lógica.
+const MAX_VERIFICATION_GAS_QUANTUM = 4_500_000n
 const MAX_CALL_GAS = 12_000_000n
 const MAX_PREVERIFICATION_GAS = 1_000_000n
 
@@ -102,11 +126,14 @@ const KNOWN_ERRORS: { match: RegExp; code: FailCode; error: string }[] = [
   { match: /not a BVCC wallet|BVCC factory|unexpected walletType|requires initCode/i,
     code: 'SENDER_NOT_BVCC',
     error: 'This bundler only relays operations for BVCC wallets.' },
-  { match: /AA21|didn't pay prefund/i, code: 'WALLET_NEEDS_FUNDS',
+  // Los códigos AA2x se buscan en MAYÚSCULAS y como palabra: el mensaje de viem incluye los
+  // argumentos en hex, y una firma ML-DSA-65 (3.424 bytes) contiene "aa24" o "aa25" con
+  // bastante probabilidad. Con /AA24/i una repetición (AA25) salía como firma rechazada.
+  { match: /\bAA21\b|didn't pay prefund/, code: 'WALLET_NEEDS_FUNDS',
     error: 'The wallet cannot cover this operation. Fund it and try again.' },
-  { match: /AA24|signature error/i, code: 'SIGNATURE_REJECTED',
-    error: 'The wallet rejected the signature. Sign again with the passkey that owns it.' },
-  { match: /AA25|invalid account nonce/i, code: 'NONCE_STALE',
+  { match: /\bAA24\b|signature error/, code: 'SIGNATURE_REJECTED',
+    error: 'The wallet rejected the signature. Sign again with the passkey or device that owns it.' },
+  { match: /\bAA25\b|invalid account nonce/, code: 'NONCE_STALE',
     error: 'This operation is out of date. Reload and sign it again.' },
   { match: /SelectorNotAllowed|TargetNotAllowed|RecipientNotAllowed|LimitExceeded|Expired|Paused/i,
     code: 'CALL_NOT_ALLOWED',
@@ -123,17 +150,21 @@ function mapError(msg: string): { code: FailCode; error: string } {
   return { code: 'OP_REJECTED', error: 'The operation was rejected. Check the wallet and try again.' }
 }
 
-// Acepta solo UserOps cuyo sender sea una BVCC Wallet / Agent Wallet.
+// Acepta solo UserOps cuyo sender sea una BVCC Wallet / Agent Wallet, o una
+// BVCC Quantum Wallet de la factory configurada para esta red.
 // Anti gas-drain: el bundler firma y paga gas, no debe adelantar gas por
-// cuentas ajenas. Deployed → walletType() ∈ {0,1}. Counterfactual → la
-// factory embebida en initCode debe ser una de NUESTRAS factories (el
-// EntryPoint ya verifica que la address CREATE2 resultante == sender).
+// cuentas ajenas. Deployed → walletType() ∈ {0,1}, o 2 si además es un clon exacto
+// de la lógica cuántica configurada y la factory deriva su dirección de su propia
+// clave (walletType() lo puede devolver cualquier contrato; el código y la
+// dirección, no). Counterfactual → la factory embebida en initCode debe ser una de
+// NUESTRAS factories de passkey (el EntryPoint ya verifica que la address CREATE2
+// resultante == sender); las cuentas cuánticas se crean siempre antes, por la factory.
 async function assertBVCCSender(
   publicClient: ReturnType<typeof createPublicClient>,
   network: NetworkConfig,
   sender: `0x${string}`,
   initCode: `0x${string}`,
-): Promise<void> {
+): Promise<'passkey' | 'quantum'> {
   const code = await publicClient.getCode({ address: sender })
 
   if (code && code !== '0x') {
@@ -147,8 +178,30 @@ async function assertBVCCSender(
     } catch {
       throw new Error('Sender is not a BVCC wallet (walletType() reverted)')
     }
-    if (wt !== 0 && wt !== 1) throw new Error(`Sender has unexpected walletType ${wt}`)
-    return
+    if (wt === 0 || wt === 1) {
+      // walletType() is the contract's own word; the code must be a BVCC wallet's too
+      // (security review 2026-12-09, finding 1). V5: a clone of the logic its factory clones.
+      // V4: the V4 runtime with only its per-wallet immutables different (lib/walletCode.ts).
+      const factory = wt === 0 ? network.contracts.factory : network.contracts.agentFactory
+      const logic = factory ? await v5LogicOf(publicClient, network.chainId, factory).catch(() => null) : null
+      if ((logic && isV5WalletCode(code, logic)) || isV4WalletCode(code, sender, network.chainId, wt)) return 'passkey'
+      throw new Error(`Sender is not a BVCC wallet (walletType ${wt} without the code of a BVCC wallet)`)
+    }
+    if (wt !== QUANTUM_WALLET_TYPE || !network.quantumGenerations.length) throw new Error(`Sender has unexpected walletType ${wt}`)
+    // The quantum generation this network knows (BVCC Quantum Wallet 1.0): an exact clone of its logic,
+    // at the address its factory gives the account's key.
+    const q = network.quantumGenerations.find((g) => code.toLowerCase() === cloneRuntimeCode(g.implementation))
+    if (!q) {
+      throw new Error('Sender is not a BVCC wallet (walletType 2 without the quantum account code)')
+    }
+    const keyHash = await publicClient.readContract({ address: sender, abi: QUANTUM_ACCOUNT_ABI, functionName: 'publicKeyHash' })
+    const expected = await publicClient.readContract({
+      address: q.factory, abi: QUANTUM_WALLET_FACTORY_ABI, functionName: 'getWalletAddress', args: [keyHash],
+    })
+    if (getAddress(expected) !== getAddress(sender)) {
+      throw new Error('Sender is not a BVCC wallet (not from the BVCC quantum factory)')
+    }
+    return 'quantum'
   }
 
   // No desplegado: exigir initCode con una de nuestras factories
@@ -162,6 +215,7 @@ async function assertBVCCSender(
   if (!ours.includes(factory)) {
     throw new Error('initCode factory is not a BVCC factory')
   }
+  return 'passkey'
 }
 
 export async function POST(req: Request) {
@@ -243,7 +297,9 @@ export async function POST(req: Request) {
       return fail('INVALID_USEROP', 'accountGasLimits / gasFees are not valid bytes32')
     }
 
-    if (verificationGasLimit > MAX_VERIFICATION_GAS) {
+    // El techo general se aplica cuando se sabe qué cuenta es (más abajo); aquí, el más
+    // alto de los dos, para no gastar ni una llamada RPC en lo que no puede pasar.
+    if (verificationGasLimit > MAX_VERIFICATION_GAS_QUANTUM) {
       return fail('GAS_LIMIT_TOO_HIGH', 'verificationGasLimit is above the allowed maximum')
     }
     if (callGasLimit > MAX_CALL_GAS) {
@@ -304,8 +360,16 @@ export async function POST(req: Request) {
       return fail('FEE_TOO_HIGH', 'The signed gas price is far above the current network fee')
     }
 
-    // Anti gas-drain: rechazar senders que no sean BVCC Wallet/Agent Wallet
-    await assertBVCCSender(publicClient, network, op.sender, op.initCode)
+    // Anti gas-drain: rechazar senders que no sean BVCC Wallet/Agent Wallet/Quantum Wallet
+    const senderKind = await assertBVCCSender(publicClient, network, op.sender, op.initCode)
+    if (senderKind === 'passkey' && verificationGasLimit > MAX_VERIFICATION_GAS) {
+      return fail('GAS_LIMIT_TOO_HIGH', 'verificationGasLimit is above the allowed maximum')
+    }
+    // A quantum operation carries a 3,424-byte signature: its preVerificationGas must pay for
+    // its own calldata (security review 2026-12-09, finding 2), not just the shared minimum.
+    if (senderKind === 'quantum' && op.preVerificationGas < quantumPreVerificationFloor(op)) {
+      return fail('GAS_LIMIT_TOO_LOW', 'preVerificationGas does not cover this operation\'s calldata')
+    }
 
     // Simulate first to catch obvious errors before spending gas
     await publicClient.simulateContract({

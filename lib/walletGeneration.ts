@@ -5,6 +5,8 @@ import {
 import { authenticateWebAuthn, credentialIdToBytes } from './webauthn'
 import { BVCC_WALLET_ABI, BVCC_WALLET_V5_ABI } from './abis'
 import type { NetworkConfig } from './networks'
+import { QUANTUM_ACCOUNT_ABI, QUANTUM_WALLET_TYPE } from './quantum/contracts'
+import { quantumWalletFor, signUserOpOnDevice, type UnsignedUserOp } from './quantum/wallet'
 
 /**
  * Wallet generations differ in how the passkey signs and how a wallet is created:
@@ -78,18 +80,47 @@ export async function readWalletGeneration(client: PublicClient, wallet: Address
 }
 
 /**
- * Signs a UserOperation hash with the owner passkey, in the format of the wallet's own
- * generation. The wallet itself is asked which one it is: a network can still hold wallets
- * of an older generation than the one its factories create now.
+ * Signs a UserOperation for its owner, in the format of the wallet's own kind and generation.
+ *
+ *   BVCC Quantum Wallet (walletType 2)  the USB device reviews the full operation and signs it
+ *                                       with ML-DSA-65 (lib/quantum/wallet.ts). Its gas limits
+ *                                       must come from `signerGas`, or the account runs out of
+ *                                       verification gas.
+ *   V5 / V4 passkey wallets             the passkey signs the hash. The wallet itself is asked
+ *                                       which generation it is: a network can still hold wallets
+ *                                       of an older generation than the one its factories create now.
+ *
+ * `userOp` is the unsigned operation whose EntryPoint hash is `userOpHash`: the device needs
+ * the fields themselves, since it shows them and recomputes the hash.
  */
 export async function signUserOpHash(opts: {
   client: PublicClient
   network: NetworkConfig
   walletAddress: Address
   credentialId: string | null
+  userOp: UnsignedUserOp
   userOpHash: Hex
 }): Promise<Hex> {
-  const { client, network, walletAddress, credentialId, userOpHash } = opts
+  const { client, network, walletAddress, credentialId, userOp, userOpHash } = opts
+
+  const quantum = quantumWalletFor(walletAddress)
+  if (quantum) {
+    const { timestamp } = await client.getBlock({ blockTag: 'latest' })
+    const chainNow = Number(timestamp)
+    return signUserOpOnDevice({
+      client, network, record: quantum, userOp, userOpHash,
+      chainNow, validUntil: chainNow + USEROP_SIGNATURE_TTL_SECONDS,
+    })
+  }
+  // A quantum wallet entered some other way (by address) has no passkey: asking for one
+  // would only fail later with a signature error.
+  const walletType = await client.readContract({
+    address: walletAddress, abi: QUANTUM_ACCOUNT_ABI, functionName: 'walletType',
+  }).catch(() => null)
+  if (walletType === QUANTUM_WALLET_TYPE) {
+    throw new Error('This is a BVCC Quantum Wallet. Enter it with "BVCC Quantum Wallet (USB)" on the access screen to sign with the device.')
+  }
+
   const generation = (await readWalletGeneration(client, walletAddress)) ?? network.contracts.walletVersion
   if (generation < 5) return signWithPasskey(credentialId, userOpHash)
 

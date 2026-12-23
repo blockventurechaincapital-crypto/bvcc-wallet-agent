@@ -8,6 +8,8 @@ import { useAllowances, type Allowance } from '@/lib/useAllowances'
 import { executeWithFaceId } from '@/lib/executeUserOp'
 import { spenderLabel } from '@/lib/defiContracts'
 import { useI18n } from '@/lib/i18n/I18nContext'
+import { useWalletType } from '@/lib/useWalletType'
+import { quantumErrorText } from '@/lib/quantum/errors'
 
 const GOLD = '#D4AF37'
 const trunc = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
@@ -31,9 +33,13 @@ export default function AllowancesPage() {
   const { items, loading, error, reload } = useAllowances(address)
   const [busy, setBusy] = useState<string | null>(null)
   const [done, setDone] = useState<Record<string, boolean>>({})
+  // A quantum wallet signs on its USB device (executeWithFaceId routes it there), not with a passkey.
+  const { walletType } = useWalletType()
+  const isQuantum = walletType === 2
+  const canSign = !!address && (isQuantum || !!credentialId)
 
   const revoke = async (a: Allowance) => {
-    if (!address || !credentialId) return
+    if (!address || !canSign) return
     const key = `${a.token}-${a.spender}`
     setBusy(key)
     try {
@@ -47,7 +53,7 @@ export default function AllowancesPage() {
       setDone((d) => ({ ...d, [key]: true }))
       setTimeout(reload, 1500)
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e))
+      alert(isQuantum ? quantumErrorText(t, e) : e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(null)
     }
@@ -103,7 +109,7 @@ export default function AllowancesPage() {
       </div>
 
       {items.length > 0 && (
-        <div style={{ marginTop: '16px', fontSize: '11px', color: '#4a5568' }}>{t('allowances.faceIdHint')}</div>
+        <div style={{ marginTop: '16px', fontSize: '11px', color: '#4a5568' }}>{t(isQuantum ? 'allowances.deviceHint' : 'allowances.faceIdHint')}</div>
       )}
     </div>
   )

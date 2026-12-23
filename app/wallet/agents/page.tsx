@@ -478,7 +478,7 @@ export default function AgentsPage() {
 
     setActionStatus('signing')
     const signature = await signUserOpHash({
-      client: publicClient, network, walletAddress: walletAddress as Address, credentialId, userOpHash,
+      client: publicClient, network, walletAddress: walletAddress as Address, credentialId, userOp, userOpHash,
     })
 
     setActionStatus('sending')

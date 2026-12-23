@@ -1,8 +1,9 @@
 'use client'
-import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, formatUnits, parseAbi, parseAbiParameters, type Hex } from 'viem'
+import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, formatUnits, hexToBytes, parseAbi, parseAbiParameters, type Hex } from 'viem'
 import { addressBook } from './addressBook'
 import { NETWORKS } from './networks'
 import { EXCESSIVE_BALANCE_MULTIPLE, isExcessive, isUnlimited } from './allowanceLimits'
+import { AAVE_MARKETS, aaveRole, decodeAaveCall } from './quantum/aave.js'
 
 // ───────────────────────────────────────────────────────────────────────────
 // EIP-5792 — modo de firma del batch (atómico opt-in)
@@ -91,6 +92,18 @@ export function recordBatch(id: string, chainId: number, txHashes: Hex[], failed
 }
 export function getBatch(id: string): BatchRecord | undefined {
   return batches.get(id)
+}
+
+/** Lo que se le contesta a una dApp: un texto (hash, firma) o el objeto de EIP-5792 v2. */
+export type WcResult = string | { id: string }
+
+/**
+ * Respuesta a wallet_sendCalls. La versión 1.0 de EIP-5792 devolvía el id suelto; desde la
+ * 2.0.0 va dentro de un objeto. Uniswap pide la 2.0.0 y lee `result.id`: con un texto suelto
+ * la operación se haría igual, pero la dApp le perdería la pista.
+ */
+export function sendCallsResult(version: unknown, id: string): WcResult {
+  return /^\s*(0|1)(\.|$)/.test(String(version ?? '')) ? id : { id }
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -191,9 +204,12 @@ const INFRA = [
   ...PCS_V3_UR,
   // Aave V3 Pool
   '0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2', // Ethereum
-  '0x794a61358d6845594f94dc1db02a252b5b4814ad', // Arbitrum One
+  '0x794a61358d6845594f94dc1db02a252b5b4814ad', // Arbitrum One (y Polygon, misma dirección)
   '0xa238dd80c259a72e81d7e4664a9801593f98d1c5', // Base
   '0x6807dc923806fe8fd134338eabca509979a7e0cb', // BNB Chain
+  // Aave V3 de cada red tal como lo lee el dispositivo (lib/quantum/aave.js): Pool, el
+  // gateway de la moneda nativa, su aToken y su token de deuda (comprobados en la cadena).
+  ...AAVE_MARKETS.flatMap((m) => [m.pool, m.gateway, m.aToken, m.debtToken]),
   // ENS ETHRegistrarController (mainnet)
   '0x253553366da8546fc250f225fe3d25d0c782303b',
   '0x283af0b28c62c092c9727f1ee09c02ca627eb7f5',
@@ -682,7 +698,9 @@ function decodeURCommand(cmd: number, input: Hex, ctx: Ctx, flavor: UrFlavor = '
     }
     case 0x0c: {                                                    // UNWRAP_WETH(recipient, amountMin)
       const d = decodeAbiParameters(parseAbiParameters('address recipient, uint256 amountMin'), input)
-      return conDestino({ fn: 'UNWRAP_WETH', summary: t('wc.unwrapShort'), level: 'safe' }, d[0], ctx)
+      // Uniswap pone aquí la protección del precio y deja a 0 el mínimo del swap anterior.
+      const summary = d[1] > 0n ? t('wc.unwrapMin', { amt: fmtAmt(d[1]) }) : t('wc.unwrapShort')
+      return conDestino({ fn: 'UNWRAP_WETH', summary, level: 'safe' }, d[0], ctx)
     }
     case 0x0d: {                                                    // PERMIT2_TRANSFER_FROM_BATCH
       const [batch] = decodeAbiParameters(parseAbiParameters('(address from, address to, uint160 amount, address token)[] batch'), input)
@@ -760,6 +778,37 @@ function decodeUR(commands: Hex, inputs: readonly Hex[], ctx: Ctx): Decoded {
 }
 
 type Decoded = { fn: string; summary?: string; level: RiskLevel; warn?: string }
+
+// Aave V3 tal como lo lee el dispositivo (lib/quantum/aave.js, el mismo código que el
+// firmware): el Pool, el gateway de la moneda nativa y su token de deuda, en su forma
+// normal y en la comprimida de Arbitrum One. Lo que ese lector no acepta (por ejemplo,
+// fondos a nombre de otra dirección) sigue por `interpret`, que marca el destino.
+function aaveDescribe(data: Hex, value: bigint, chainId: number, ctx: Ctx): Decoded | null {
+  const role = aaveRole(chainId, ctx.target)
+  if (!role || !ctx.self) return null
+  let a
+  try { a = decodeAaveCall(hexToBytes(data), value, { chainId, role, self: ctx.self }) } catch { return null }
+  const { t } = ctx
+  const sym = a.native ? NATIVE : tokenSym(a.asset)
+  const amt = a.native ? fmtAmt(a.amount, ZERO_ADDR) : fmtAmt(a.amount, a.asset)
+  switch (a.action) {
+    case 'supply': return { fn: 'Aave supply', summary: t('wc.aaveSupply', { amt }), level: 'safe' }
+    case 'withdraw': return { fn: 'Aave withdraw', summary: a.all ? t('wc.aaveWithdrawAll', { sym }) : t('wc.aaveWithdraw', { amt }), level: 'safe' }
+    case 'borrow': return { fn: 'Aave borrow', summary: t('wc.aaveBorrow', { amt }), level: 'caution', warn: t('wc.warnAaveBorrow') }
+    case 'repay': return { fn: 'Aave repay', summary: a.all ? t('wc.aaveRepayAll', { sym }) : t('wc.aaveRepay', { amt }), level: 'safe' }
+    case 'collateral': return { fn: 'Aave collateral', summary: t(a.enable ? 'wc.aaveCollateralOn' : 'wc.aaveCollateralOff', { sym }), level: 'safe' }
+    case 'emode': return { fn: 'Aave E-Mode', summary: t('wc.aaveEMode', { n: String(a.category) }), level: 'caution' }
+    case 'delegate': {
+      const limit = a.amount === MAX_UINT256 ? t('wc.unlimited') : fmtAmt(a.amount, ZERO_ADDR)
+      // Quien recibe el permiso puede pedir prestado contra tu garantía; la deuda es tuya.
+      if (AAVE_MARKETS.some((m) => m.chain === chainId && m.gateway === a.delegatee)) {
+        return { fn: 'Aave approveDelegation', summary: t('wc.aaveDelegateGateway', { amt: limit }), level: 'caution', warn: t('wc.warnAaveDelegate') }
+      }
+      return { fn: 'Aave approveDelegation', summary: t('wc.aaveDelegateOther', { amt: limit, addr: corta(a.delegatee) }), level: 'danger', warn: t('wc.warnAaveDelegateUnknown') }
+    }
+  }
+  return null
+}
 
 // Interpreta la calldata de UNA llamada (sin tener en cuenta el destino, que se
 // añade en classifyCall). `target` es el contrato llamado — en un multicall las
@@ -964,6 +1013,9 @@ export type ClassifyOpts = {
   nativeSymbol?: string
   /** Metadatos leídos en la cadena (saneados) de tokens que no están en la lista. */
   tokenMeta?: Record<string, TokenMeta>
+  /** Red de la petición: hace falta para leer Aave (el Pool de Arbitrum y el de Polygon
+   *  comparten dirección, y solo el de Arbitrum recibe llamadas comprimidas). */
+  chainId?: number
 }
 
 export function classifyCall(call: WcCall, known: Set<string>, tBase: Tr, opts: ClassifyOpts): CallRisk {
@@ -1003,7 +1055,7 @@ function classifyCallEn(call: WcCall, known: Set<string>, t: Tr, opts: ClassifyO
     return { level: 'safe', fn: t('wc.emptyCall'), target, targetKnown }
   }
 
-  const d = interpret(data, value, ctx)
+  const d = (opts.chainId ? aaveDescribe(data, value, opts.chainId, ctx) : null) ?? interpret(data, value, ctx)
   let level = d.level
   let warn = d.warn
   // Acción reconocida como segura pero hacia un contrato que no conocemos → precaución.

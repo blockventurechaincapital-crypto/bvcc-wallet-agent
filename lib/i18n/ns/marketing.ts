@@ -3,6 +3,7 @@ export const marketing = {
     marketing: {
       // Nav
       navAgents: 'Agents',
+      navQuantum: 'Quantum',
       navConnect: 'Connect',
       navPhilosophy: 'Philosophy',
       navOpenSource: 'Open Source',
@@ -26,6 +27,19 @@ export const marketing = {
       recoverLine: 'Lost access?',
       recoverCta: 'Recover with your guardians',
       waitingBiometrics: 'Waiting for biometrics…',
+
+      // Hero, second slide: BVCC Quantum Wallet
+      heroTabsLabel: 'Choose a wallet',
+      heroTabAgent: 'Agent Wallet',
+      heroTabQuantum: 'Quantum Wallet',
+      qEyebrow: 'Experimental · Post-quantum · ML-DSA-65 · DIY hardware wallet',
+      qHeroLine1: 'BVCC Quantum',
+      qHeroGold: 'Wallet',
+      qLede: 'A post-quantum hardware wallet you build yourself: an ML-DSA-65 key on a USB device owns an ERC-4337 account that verifies every signature on-chain.',
+      qHeroOpenBtn: 'Open Quantum Wallet',
+      qHeroDocsBtn: 'How it works',
+      qHeroNotice: 'Experimental. Testnet: Arbitrum Sepolia. Neither its code nor some of the libraries it uses have been audited by a third party yet, and this first board has no secure element. If you use it on a mainnet, use small amounts and do so at your own risk.',
+      qBoardsAlt: 'The BVCC Quantum Wallet device: its start-up screen, an approval screen and a summary screen.',
 
       // Account card (hero aside)
       cardChip: 'Agent wallet',
@@ -55,8 +69,31 @@ export const marketing = {
       agentFeature4Title: 'EOA agents only',
       agentFeature4Body: 'External accounts only — never opaque contracts.',
 
+      // BVCC Quantum Wallet section
+      sectionQuantum: '§02 — Post-quantum',
+      quantumH2Part1: 'Keys that survive',
+      quantumH2Gold: 'quantum',
+      quantumH2Part2: 'computers.',
+      quantumLede: 'The BVCC Quantum Wallet is owned by an ML-DSA-65 key (NIST FIPS 204), a post-quantum signature that lives on a USB hardware device. Its smart account verifies that signature on-chain, so no elliptic-curve key, the kind a large quantum computer could break, stands between your funds and an attacker.',
+      quantumDiy: 'A hardware wallet you build yourself. This first version runs on an inexpensive, easy-to-find ESP32 board, the first one we have written the firmware for, so anyone can build a post-quantum wallet and experiment with it as the announcements on quantum computing keep coming. The board has no secure element; later versions will move to better, more secure boards that stand up better to physical attacks.',
+      quantumCta: 'Open BVCC Quantum Wallet',
+      qShotsLabel: 'Real photos of the device · screens unedited',
+      qShotS3Splash: 'The ESP32-S3 3.5" board, in its case.',
+      qShotS3Pin: 'The same PIN pad, drawn natively at 480 × 320.',
+      qShotS3Ready: 'Same 24 words: same key and wallet on both boards.',
+      qShotS3Security: 'Blind signing stays off unless you turn it on.',
+      quantumStatus: 'Live on Ethereum, Arbitrum One, Base, BNB Chain and Polygon, and on the Arbitrum Sepolia testnet. Experimental: neither its code nor some of the libraries it uses have been audited by a third party yet. If you use it on a mainnet, use small amounts and do so at your own risk.',
+      quantumFeature1Title: 'Post-quantum signatures',
+      quantumFeature1Body: 'ML-DSA-65, standardized by NIST in FIPS 204 and verified on-chain by the account itself. The wallet has no ECDSA or passkey owner.',
+      quantumFeature2Title: 'What you see is what you sign',
+      quantumFeature2Body: 'The device rebuilds every operation from its own key and shows it on its screen (amounts, tokens, recipient, network and fee), and signs only while you hold Approve. Calls it cannot read are refused unless you turn on blind signing.',
+      quantumFeature3Title: 'The key never leaves the device',
+      quantumFeature3Body: 'Generated from 100 dice rolls, touch noise and the chip\'s random generator, kept encrypted under an 8-digit PIN and backed up with 24 words. Five wrong PINs erase it.',
+      quantumFeature4Title: 'Works with dApps',
+      quantumFeature4Body: 'Sign-In with Ethereum, Permit2 and EIP-2612 permits, and transactions over WalletConnect, from the same dashboard and bundler as every BVCC wallet.',
+
       // Connect your AI assistant (MCP)
-      sectionConnect: '§02 — Connect your AI assistant',
+      sectionConnect: '§03 — Connect your AI assistant',
       connectH2Part1: 'Plug your AI agent into a wallet it',
       connectH2Gold: 'can\'t drain',
       connectH2Part2: '.',
@@ -76,14 +113,14 @@ export const marketing = {
       connectTerm3: '▸ Build your own bot on the same on-chain limits',
 
       // Manifesto
-      sectionPhilosophy: '§03 — Philosophy',
+      sectionPhilosophy: '§04 — Philosophy',
       quoteText: 'We do not hold your keys. We do not know your name. There is no server that',
       quoteGold: 'controls your wallet',
       quoteEnd: '. You hold the keys; the contract executes only what you sign.',
       quoteBy: '— Founding principle, BVCC',
 
       // Capabilities
-      sectionCaps: '§04 — Capabilities',
+      sectionCaps: '§05 — Capabilities',
       capsH2Part1: 'Built as a',
       capsH2Gold: 'security-focused smart account',
       capsH2Part2: ', not just an app.',
@@ -105,7 +142,7 @@ export const marketing = {
       cap04Tag: 'ERC-4337 · ERC-7821',
 
       // How it works
-      sectionHow: '§05 — The journey',
+      sectionHow: '§06 — The journey',
       step01Title: 'Register your face',
       step01Body: 'A single biometric tap — Face ID, fingerprint or security key — creates your key pair inside the device.',
       step02Title: 'Deploy your contract',
@@ -116,7 +153,7 @@ export const marketing = {
       step04Body: 'Your guardians restore access without anyone else touching your funds.',
 
       // Security
-      sectionSecurity: '§06 — Security',
+      sectionSecurity: '§07 — Security',
       secH2Part1: 'You self-custody',
       secH2Gold: 'your own funds',
       secH2Part2: ' — verifiable on-chain.',
@@ -131,7 +168,7 @@ export const marketing = {
       secStat4Body: 'Deterministic address, auditable on-chain.',
 
       // Open source
-      sectionOss: '§07 — Open source',
+      sectionOss: '§08 — Open source',
       ossH2Part1: 'Don\'t trust us.',
       ossH2Gold: 'Verify it',
       ossH2Part2: ' — and run it yourself.',
@@ -141,7 +178,7 @@ export const marketing = {
       termKeysNote: '▸ BVCC does not receive, store, or custody private keys',
 
       // Fees & Networks
-      sectionFees: '§08 — Fees',
+      sectionFees: '§09 — Fees',
       feePerTx: 'per transaction',
       feesNote: 'Transparent and on-chain. The fee travels in the same transaction — no hidden charges, no subscriptions.',
       sectionDeployed: 'Deployed on',
@@ -168,10 +205,10 @@ export const marketing = {
       // FAQ
       navFaq: 'FAQ',
       navAbout: 'About',
-      sectionFaq: '§09 — FAQ',
+      sectionFaq: '§10 — FAQ',
       faqH2Part1: 'Frequently asked',
       faqH2Gold: 'questions',
-      sectionAbout: '§10 — About',
+      sectionAbout: '§11 — About',
       aboutH2Part1: 'Built by BlockVenture',
       aboutH2Gold: 'Chain Capital',
       aboutP1Title: 'A DeFi infrastructure studio',
@@ -198,12 +235,15 @@ export const marketing = {
       faqA6: 'The wallet runs on Ethereum, Arbitrum, Base, BNB Chain and Polygon, using ERC-4337 account abstraction and ERC-7821 batch execution. Arbitrum Sepolia is the active testnet.',
       faqQ7: 'Is it open source?',
       faqA7: 'Yes. The BVCC Agent Wallet is open source and self-hostable, with its code on GitHub. Smart contracts may still contain bugs — it is Public Beta, so use it accordingly.',
+      faqQ8: 'What is the BVCC Quantum Wallet?',
+      faqA8: 'An ERC-4337 smart account whose only owner is an ML-DSA-65 (FIPS 204) post-quantum key held by a USB hardware device. The device shows each operation on its own screen and signs only after you approve it there; the account verifies the signature on-chain. Verifying ML-DSA-65 costs about 3.9 million gas per operation, so it is cheapest on Layer 2 networks. You build the device yourself: this first version runs on an inexpensive ESP32 board with no secure element, and later versions will move to more secure boards. It runs on Ethereum, Arbitrum One, Base, BNB Chain and Polygon, and on the Arbitrum Sepolia testnet. It is experimental: neither its code nor some of the libraries it uses have been audited by a third party yet. If you use it on a mainnet, use small amounts and do so at your own risk.',
     },
   },
   es: {
     marketing: {
       // Nav
       navAgents: 'Agentes',
+      navQuantum: 'Cuántica',
       navConnect: 'Conectar',
       navPhilosophy: 'Filosofía',
       navOpenSource: 'Código abierto',
@@ -227,6 +267,19 @@ export const marketing = {
       recoverLine: '¿Perdiste el acceso?',
       recoverCta: 'Recupera con tus guardianes',
       waitingBiometrics: 'Esperando biometría…',
+
+      // Cabecera, segunda diapositiva: BVCC Quantum Wallet
+      heroTabsLabel: 'Elige una cartera',
+      heroTabAgent: 'Agent Wallet',
+      heroTabQuantum: 'Quantum Wallet',
+      qEyebrow: 'Experimental · Poscuántica · ML-DSA-65 · Hardware wallet DIY',
+      qHeroLine1: 'BVCC Quantum',
+      qHeroGold: 'Wallet',
+      qLede: 'Una hardware wallet poscuántica que montas tú mismo: una clave ML-DSA-65 en un dispositivo USB es la dueña de una cuenta ERC-4337 que verifica cada firma en la cadena.',
+      qHeroOpenBtn: 'Abrir Quantum Wallet',
+      qHeroDocsBtn: 'Cómo funciona',
+      qHeroNotice: 'Experimental. Testnet: Arbitrum Sepolia. Ni su código ni algunas de las librerías que usa tienen todavía auditoría de terceros, y esta primera placa no tiene elemento seguro. Si la usas en mainnet, hazlo con cantidades pequeñas y bajo tu propio riesgo.',
+      qBoardsAlt: 'El dispositivo BVCC Quantum Wallet: su pantalla de arranque, una de aprobación y una de resumen.',
 
       // Account card (hero aside)
       cardChip: 'Agent wallet',
@@ -256,8 +309,31 @@ export const marketing = {
       agentFeature4Title: 'Agentes EOA',
       agentFeature4Body: 'Solo cuentas externas, nunca contratos opacos.',
 
+      // Sección BVCC Quantum Wallet
+      sectionQuantum: '§02 — Poscuántica',
+      quantumH2Part1: 'Claves que resisten',
+      quantumH2Gold: 'la computación',
+      quantumH2Part2: 'cuántica.',
+      quantumLede: 'La BVCC Quantum Wallet pertenece a una clave ML-DSA-65 (NIST FIPS 204), una firma poscuántica que vive en un dispositivo hardware USB. Su smart account verifica esa firma en la cadena, así que entre tus fondos y un atacante no hay ninguna clave de curva elíptica, el tipo de clave que un ordenador cuántico grande podría romper.',
+      quantumDiy: 'Una hardware wallet que montas tú mismo. Esta primera versión funciona en una placa ESP32 barata y fácil de conseguir, la primera para la que hemos escrito el firmware, para que cualquiera pueda montar una cartera poscuántica y experimentar con ella a la vista de los últimos anuncios sobre computación cuántica. La placa no tiene elemento seguro; las próximas versiones pasarán a placas mejores y más seguras, que resistan mejor los ataques físicos.',
+      quantumCta: 'Abrir BVCC Quantum Wallet',
+      qShotsLabel: 'Fotos reales de la placa · pantallas sin retocar',
+      qShotS3Splash: 'La placa ESP32-S3 de 3,5", con su carcasa.',
+      qShotS3Pin: 'El mismo teclado de PIN, dibujado a 480 × 320.',
+      qShotS3Ready: 'Mismas 24 palabras: misma clave y cartera en las dos placas.',
+      qShotS3Security: 'La firma a ciegas está apagada salvo que la enciendas.',
+      quantumStatus: 'Disponible en Ethereum, Arbitrum One, Base, BNB Chain y Polygon, y en la testnet Arbitrum Sepolia. Experimental: ni su código ni algunas de las librerías que usa tienen todavía auditoría de terceros. Si la usas en mainnet, hazlo con cantidades pequeñas y bajo tu propio riesgo.',
+      quantumFeature1Title: 'Firmas poscuánticas',
+      quantumFeature1Body: 'ML-DSA-65, estandarizada por el NIST en FIPS 204 y verificada en la cadena por la propia cuenta. La cartera no tiene ningún dueño ECDSA ni passkey.',
+      quantumFeature2Title: 'Firmas lo que ves',
+      quantumFeature2Body: 'El dispositivo reconstruye cada operación con su propia clave y la muestra en su pantalla (importes, tokens, destinatario, red y comisión), y solo firma mientras mantienes Aprobar. Lo que no sabe leer lo rechaza, salvo que actives la firma a ciegas.',
+      quantumFeature3Title: 'La clave no sale del dispositivo',
+      quantumFeature3Body: 'Se genera con 100 tiradas de dado, ruido del táctil y el generador aleatorio del chip; se guarda cifrada bajo un PIN de 8 dígitos y se respalda con 24 palabras. Cinco PIN erróneos la borran.',
+      quantumFeature4Title: 'Funciona con dApps',
+      quantumFeature4Body: 'Inicio de sesión con Ethereum, permisos Permit2 y EIP-2612, y transacciones por WalletConnect, desde el mismo dashboard y bundler que todas las carteras BVCC.',
+
       // Connect your AI assistant (MCP)
-      sectionConnect: '§02 — Conecta tu asistente IA',
+      sectionConnect: '§03 — Conecta tu asistente IA',
       connectH2Part1: 'Conecta tu agente IA a una wallet que',
       connectH2Gold: 'no puede vaciar',
       connectH2Part2: '.',
@@ -277,14 +353,14 @@ export const marketing = {
       connectTerm3: '▸ Crea tu propio bot sobre los mismos límites on-chain',
 
       // Manifesto
-      sectionPhilosophy: '§03 — Filosofía',
+      sectionPhilosophy: '§04 — Filosofía',
       quoteText: 'No guardamos tus claves. No conocemos tu nombre. No existe un servidor que',
       quoteGold: 'controle tu wallet',
       quoteEnd: '. Tú tienes las claves; el contrato ejecuta solo lo que firmas.',
       quoteBy: '— Principio fundacional, BVCC',
 
       // Capabilities
-      sectionCaps: '§04 — Capacidades',
+      sectionCaps: '§05 — Capacidades',
       capsH2Part1: 'Construida como una',
       capsH2Gold: 'cuenta inteligente con foco en seguridad',
       capsH2Part2: ', no solo como una app.',
@@ -306,7 +382,7 @@ export const marketing = {
       cap04Tag: 'ERC-4337 · ERC-7821',
 
       // How it works
-      sectionHow: '§05 — El recorrido',
+      sectionHow: '§06 — El recorrido',
       step01Title: 'Registra tu rostro',
       step01Body: 'Una sola pulsación biométrica — Face ID, huella o llave de seguridad — crea tu par de claves dentro del dispositivo.',
       step02Title: 'Despliega tu contrato',
@@ -317,7 +393,7 @@ export const marketing = {
       step04Body: 'Tus guardianes restauran el acceso sin que nadie más toque tus fondos.',
 
       // Security
-      sectionSecurity: '§06 — Seguridad',
+      sectionSecurity: '§07 — Seguridad',
       secH2Part1: 'Tú auto-custodias',
       secH2Gold: 'tus propios fondos',
       secH2Part2: ' — verificable on-chain.',
@@ -332,7 +408,7 @@ export const marketing = {
       secStat4Body: 'Dirección determinista, auditable on-chain.',
 
       // Open source
-      sectionOss: '§07 — Código abierto',
+      sectionOss: '§08 — Código abierto',
       ossH2Part1: 'No confíes en nosotros.',
       ossH2Gold: 'Verifícalo',
       ossH2Part2: ' — y córrelo tú mismo.',
@@ -342,7 +418,7 @@ export const marketing = {
       termKeysNote: '▸ BVCC no recibe, almacena ni custodia claves privadas',
 
       // Fees & Networks
-      sectionFees: '§08 — Comisiones',
+      sectionFees: '§09 — Comisiones',
       feePerTx: 'por transacción',
       feesNote: 'Transparente y on-chain. La comisión viaja en la misma transacción — sin cargos ocultos, sin suscripciones.',
       sectionDeployed: 'Desplegada en',
@@ -369,10 +445,10 @@ export const marketing = {
       // FAQ
       navFaq: 'FAQ',
       navAbout: 'Nosotros',
-      sectionFaq: '§09 — FAQ',
+      sectionFaq: '§10 — FAQ',
       faqH2Part1: 'Preguntas',
       faqH2Gold: 'frecuentes',
-      sectionAbout: '§10 — Sobre BVCC',
+      sectionAbout: '§11 — Sobre BVCC',
       aboutH2Part1: 'Creado por BlockVenture',
       aboutH2Gold: 'Chain Capital',
       aboutP1Title: 'Un estudio de infraestructura DeFi',
@@ -399,6 +475,8 @@ export const marketing = {
       faqA6: 'El wallet funciona en Ethereum, Arbitrum, Base, BNB Chain y Polygon, usando abstracción de cuenta ERC-4337 y ejecución por lotes ERC-7821. Arbitrum Sepolia es la testnet activa.',
       faqQ7: '¿Es open source?',
       faqA7: 'Sí. El BVCC Agent Wallet es open source y autohospedable, con su código en GitHub. Los contratos inteligentes pueden contener errores: está en Beta Pública, úsalo en consecuencia.',
+      faqQ8: '¿Qué es la BVCC Quantum Wallet?',
+      faqA8: 'Una smart account ERC-4337 cuyo único dueño es una clave poscuántica ML-DSA-65 (FIPS 204) guardada en un dispositivo hardware USB. El dispositivo muestra cada operación en su propia pantalla y solo firma cuando la apruebas allí; la cuenta verifica la firma en la cadena. Verificar ML-DSA-65 cuesta unos 3,9 millones de gas por operación, así que sale más barato en redes de capa 2. El dispositivo lo montas tú mismo: esta primera versión funciona en una placa ESP32 barata sin elemento seguro, y las próximas pasarán a placas más seguras. Funciona en Ethereum, Arbitrum One, Base, BNB Chain y Polygon, y en la testnet Arbitrum Sepolia. Es experimental: ni su código ni algunas de las librerías que usa tienen todavía auditoría de terceros. Si la usas en mainnet, hazlo con cantidades pequeñas y bajo tu propio riesgo.',
     },
   },
 }

@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
-import { createPublicClient, type Hex } from 'viem'
+import { createPublicClient, type Address, type Hex } from 'viem'
 import { getWeb3Wallet } from './wcWallet'
 import { NETWORKS, getNetwork } from './networks'
-import { getAtomicBatchEnabled, getBatch } from './wcCalls'
+import { getAtomicBatchEnabled, getBatch, type WcResult } from './wcCalls'
 import type { SessionTypes, PendingRequestTypes, ProposalTypes } from '@walletconnect/types'
 import { rpcTransport } from './rpc'
+import { readUserOpEvent } from './waitForUserOp'
 
 export type WcSession = {
   topic: string
@@ -182,8 +183,9 @@ async function autoRespondCapabilities(wc: Wc, event: PendingRequestTypes.Struct
 
 // EIP-5792 wallet_getCallsStatus: el id mapea en el store a 1+ txHashes (varias
 // en modo secuencial). Leemos los receipts y agregamos. status 100 (pending) /
-// 200 (confirmado, una vez todas tienen receipt). Sin UI.
-async function autoRespondCallsStatus(wc: Wc, event: PendingRequestTypes.Struct) {
+// 200 (confirmado) / 500 (revertido): una transacción puede minarse con éxito y la
+// operación de la wallet haber fallado dentro, y eso a la dApp hay que decírselo. Sin UI.
+async function autoRespondCallsStatus(wc: Wc, event: PendingRequestTypes.Struct, wallet: string | null) {
   try {
     const raw = (event.params.request.params as unknown[])?.[0]
     const id = (typeof raw === 'string' ? raw : (raw as { id?: string })?.id) as Hex
@@ -201,14 +203,22 @@ async function autoRespondCallsStatus(wc: Wc, event: PendingRequestTypes.Struct)
     }))
 
     const allMined = receipts.every((r) => r !== null)
+    const mined = receipts.filter((r): r is NonNullable<typeof r> => r !== null).map((r) => ({
+      ...r,
+      ok: r.status === 'success' && (readUserOpEvent(r.logs, wallet as Address | null)?.success ?? true),
+    }))
     const result = {
-      status: allMined ? 200 : 100,
-      receipts: receipts.filter((r): r is NonNullable<typeof r> => r !== null).map((r) => ({
+      version: '2.0.0',
+      id,
+      chainId: '0x' + chainId.toString(16),
+      atomic: hashes.length === 1,
+      status: mined.some((r) => !r.ok) ? 500 : allMined ? 200 : 100,
+      receipts: mined.map((r) => ({
         transactionHash: r.transactionHash,
         blockHash: r.blockHash,
         blockNumber: '0x' + r.blockNumber.toString(16),
         gasUsed: '0x' + r.gasUsed.toString(16),
-        status: r.status === 'success' ? '0x1' : '0x0',
+        status: r.ok ? '0x1' : '0x0',
         logs: r.logs,
       })),
     }
@@ -227,11 +237,11 @@ async function autoRespondCallsStatus(wc: Wc, event: PendingRequestTypes.Struct)
 
 // Métodos que respondemos automáticamente, sin tarjeta de aprobación.
 // Devuelve true si lo manejó.
-async function autoHandle(wc: Wc, event: PendingRequestTypes.Struct): Promise<boolean> {
+async function autoHandle(wc: Wc, event: PendingRequestTypes.Struct, wallet: string | null): Promise<boolean> {
   const m = event.params.request.method
   if (isChainSwitch(m)) { await autoRespondChainSwitch(wc, event); return true }
   if (m === 'wallet_getCapabilities') { await autoRespondCapabilities(wc, event); return true }
-  if (m === 'wallet_getCallsStatus') { await autoRespondCallsStatus(wc, event); return true }
+  if (m === 'wallet_getCallsStatus') { await autoRespondCallsStatus(wc, event, wallet); return true }
   return false
 }
 
@@ -265,7 +275,7 @@ export function useWcWallet(walletAddress: string | null, chainId = 421614) {
               response: { id: req.id, jsonrpc: '2.0', error: { code: 4001, message: 'Request expired' } },
             })
           } catch { /* ya purgada por el relay */ }
-        } else if (await autoHandle(wc, req)) {
+        } else if (await autoHandle(wc, req, walletAddress)) {
           /* respondido automáticamente (switch chain / capabilities / calls status) */
         } else {
           queue.push(req)
@@ -277,7 +287,7 @@ export function useWcWallet(walletAddress: string | null, chainId = 421614) {
     } catch {
       /* WC aún no inicializado */
     }
-  }, [])
+  }, [walletAddress])
 
   useEffect(() => {
     if (!walletAddress) return
@@ -330,7 +340,7 @@ export function useWcWallet(walletAddress: string | null, chainId = 421614) {
         // dApp pide firmar / enviar tx / cambiar de red
         const onRequest = async (event: PendingRequestTypes.Struct) => {
           if (cancelled) return
-          if (await autoHandle(wc, event)) return
+          if (await autoHandle(wc, event, walletAddress)) return
           setPendingRequests((prev) =>
             prev.some((r) => r.id === event.id) ? prev : [...prev, event]
           )
@@ -411,7 +421,7 @@ export function useWcWallet(walletAddress: string | null, chainId = 421614) {
     }
   }, [])
 
-  const respondSuccess = useCallback(async (topic: string, id: number, result: string) => {
+  const respondSuccess = useCallback(async (topic: string, id: number, result: WcResult) => {
     const wc = await getWeb3Wallet()
     await wc.respondSessionRequest({
       topic,

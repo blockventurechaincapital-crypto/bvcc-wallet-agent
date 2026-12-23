@@ -4,6 +4,11 @@ import { useRouter } from 'next/navigation'
 import { isAddress } from 'viem'
 import { addressBook, type AddressEntry } from '@/lib/addressBook'
 import { useI18n } from '@/lib/i18n/I18nContext'
+import { useWalletType } from '@/lib/useWalletType'
+import { saveContactOnDevice, saveContactsOnDevice, useQuantumWalletRecord } from '@/lib/quantum/wallet'
+import { useDeviceContacts } from '@/lib/quantum/device'
+import { contactNameOk } from '@/lib/quantum/eth.js'
+import { quantumErrorText } from '@/lib/quantum/errors'
 
 const COLORS = {
   bg: '#06080f',
@@ -79,6 +84,16 @@ function IconPlus() {
   )
 }
 
+/** A name the device accepts (eth.js contactNameOk), close to `name`: no accents, no other symbols, at most
+ *  20 characters, cut after a whole word when it is longer. */
+function deviceNameFor(name: string): string {
+  const clean = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 .\-_'&#+()/]/g, ' ')
+    .replace(/ +/g, ' ').trim()
+  if (clean.length <= 20) return clean
+  const cut = clean.slice(0, 21).lastIndexOf(' ')
+  return (cut > 0 ? clean.slice(0, cut) : clean.slice(0, 20)).trim()
+}
+
 export default function AddressBookPage() {
   const router = useRouter()
   const { t } = useI18n()
@@ -88,6 +103,15 @@ export default function AddressBookPage() {
   const [address, setAddress] = useState('')
   const [formError, setFormError] = useState('')
   const [copiedAddress, setCopiedAddress] = useState<string | null>(null)
+  // BVCC Quantum Wallet: contacts saved on the device (firmware 1.3.3)
+  const { walletType } = useWalletType()
+  const quantumRecord = useQuantumWalletRecord()
+  const deviceContacts = useDeviceContacts()
+  const isQuantum = walletType === 2 && quantumRecord !== null
+  const [deviceDraft, setDeviceDraft] = useState<{ address: string; name: string } | null>(null)
+  const [deviceBusy, setDeviceBusy] = useState<string | null>(null)
+  const [deviceMsg, setDeviceMsg] = useState<{ address: string; text: string; ok: boolean } | null>(null)
+  const onDevice = (addr: string) => deviceContacts?.find(c => c.address.toLowerCase() === addr.toLowerCase())
 
   useEffect(() => {
     setEntries(addressBook.getAll())
@@ -128,6 +152,51 @@ export default function AddressBookPage() {
   const handleSend = (entry: AddressEntry) => {
     router.push(`/wallet/send?to=${entry.address}&name=${encodeURIComponent(entry.name)}`)
   }
+
+  // The device shows the name and the full address and stores the contact only after HOLD SAVE.
+  const saveToDevice = async (addr: string, contactName: string) => {
+    if (!quantumRecord) return
+    if (!contactNameOk(contactName)) {
+      setDeviceDraft({ address: addr, name: deviceNameFor(contactName) })
+      setDeviceMsg({ address: addr, text: t('addressbook.deviceNameHint'), ok: false })
+      return
+    }
+    setDeviceBusy(addr)
+    setDeviceMsg(null)
+    try {
+      await saveContactOnDevice({ record: quantumRecord, address: addr, name: contactName })
+      setDeviceDraft(null)
+      setDeviceMsg({ address: addr, text: t('addressbook.deviceSaved'), ok: true })
+    } catch (e: unknown) {
+      setDeviceMsg({ address: addr, text: quantumErrorText(t, e), ok: false })
+    } finally {
+      setDeviceBusy(null)
+    }
+  }
+
+  // Every contact of this book that the device does not have yet, with a name it accepts.
+  const missing = isQuantum && deviceContacts
+    ? entries.filter(e => !onDevice(e.address) && e.address.toLowerCase() !== quantumRecord?.wallet.toLowerCase())
+      .map(e => ({ address: e.address, name: contactNameOk(e.name) ? e.name : deviceNameFor(e.name) }))
+      .filter((e, i, all) => contactNameOk(e.name) && all.findIndex(o => o.name.toLowerCase() === e.name.toLowerCase()) === i)
+    : []
+  const saveAllToDevice = async () => {
+    if (!quantumRecord || missing.length === 0) return
+    setDeviceBusy('all')
+    setDeviceMsg(null)
+    try {
+      await saveContactsOnDevice({ record: quantumRecord, list: missing.slice(0, 32) })
+      setDeviceMsg({ address: 'all', text: t('addressbook.deviceSavedAll', { n: Math.min(missing.length, 32) }), ok: true })
+    } catch (e: unknown) {
+      setDeviceMsg({ address: 'all', text: quantumErrorText(t, e), ok: false })
+    } finally {
+      setDeviceBusy(null)
+    }
+  }
+
+  const deviceOnly = isQuantum && deviceContacts
+    ? deviceContacts.filter(c => !entries.some(e => e.address.toLowerCase() === c.address.toLowerCase()))
+    : []
 
   const cancelForm = () => {
     setShowForm(false)
@@ -262,6 +331,50 @@ export default function AddressBookPage() {
         </div>
       )}
 
+      {/* BVCC Quantum Wallet: contacts on the device */}
+      {isQuantum && (
+        <div style={{
+          backgroundColor: 'rgba(212,175,55,0.05)', border: '1px solid rgba(212,175,55,0.2)', borderRadius: '8px',
+          padding: '12px 14px', marginBottom: '16px',
+        }}>
+          <p style={{ margin: '0 0 6px', fontSize: '13px', fontWeight: 600, color: COLORS.gold }}>{t('addressbook.deviceTitle')}</p>
+          <p style={{ margin: 0, fontSize: '12px', color: COLORS.textSecondary, lineHeight: 1.6 }}>{t('addressbook.deviceIntro')}</p>
+          {deviceContacts === null && (
+            <p style={{ margin: '8px 0 0', fontSize: '12px', color: COLORS.textSubtle }}>{t('addressbook.deviceConnect')}</p>
+          )}
+          {missing.length > 1 && (
+            <button
+              onClick={saveAllToDevice}
+              disabled={deviceBusy !== null}
+              style={{ marginTop: '10px', padding: '6px 12px', borderRadius: '6px', border: 'none', backgroundColor: COLORS.gold, color: '#000', fontSize: '12px', fontWeight: 600, cursor: deviceBusy ? 'wait' : 'pointer' }}
+            >
+              {deviceBusy === 'all' ? t('addressbook.deviceSaving') : t('addressbook.deviceSaveAll', { n: Math.min(missing.length, 32) })}
+            </button>
+          )}
+          {deviceMsg?.address === 'all' && (
+            <p style={{ margin: '6px 0 0', fontSize: '11px', lineHeight: 1.5, color: deviceMsg.ok ? '#68d391' : '#f0a35a' }}>{deviceMsg.text}</p>
+          )}
+          {deviceOnly.length > 0 && (
+            <div style={{ marginTop: '10px' }}>
+              <p style={{ margin: '0 0 4px', fontSize: '12px', color: COLORS.textSecondary }}>{t('addressbook.deviceOnly')}</p>
+              {deviceOnly.map(c => (
+                <div key={c.address} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '4px 0' }}>
+                  <span style={{ fontSize: '12px', color: COLORS.textPrimary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {c.name} <span style={{ fontFamily: 'monospace', color: COLORS.textSecondary }}>{c.address.slice(0, 6)}...{c.address.slice(-4)}</span>
+                  </span>
+                  <button
+                    onClick={() => { addressBook.add(c.name, c.address); refresh() }}
+                    style={{ flexShrink: 0, padding: '4px 8px', borderRadius: '5px', border: `1px solid ${COLORS.border}`, backgroundColor: 'transparent', color: COLORS.gold, fontSize: '11px', cursor: 'pointer' }}
+                  >
+                    {t('addressbook.deviceAddLocal')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* List */}
       {entries.length === 0 ? (
         <div style={{
@@ -294,6 +407,57 @@ export default function AddressBookPage() {
                 <p style={{ margin: 0, fontSize: '11px', fontFamily: 'monospace', color: COLORS.textSecondary }}>
                   {entry.address.slice(0, 6)}...{entry.address.slice(-4)}
                 </p>
+                {isQuantum && (() => {
+                  const saved = onDevice(entry.address)
+                  const draft = deviceDraft?.address === entry.address ? deviceDraft : null
+                  const msg = deviceMsg?.address === entry.address ? deviceMsg : null
+                  return (
+                    <div style={{ marginTop: '6px' }}>
+                      {saved && !draft ? (
+                        <span style={{ fontSize: '11px', color: '#68d391' }}>
+                          ✓ {t('addressbook.deviceOn')}{saved.name !== entry.name ? ' ' + t('addressbook.deviceAs', { name: saved.name }) : ''}
+                        </span>
+                      ) : !draft && (
+                        <button
+                          onClick={() => saveToDevice(entry.address, entry.name)}
+                          disabled={deviceBusy !== null}
+                          style={{ padding: '4px 8px', borderRadius: '5px', border: '1px solid rgba(212,175,55,0.35)', backgroundColor: 'transparent', color: COLORS.gold, fontSize: '11px', cursor: deviceBusy ? 'wait' : 'pointer' }}
+                        >
+                          {deviceBusy === entry.address ? t('addressbook.deviceSaving') : t('addressbook.deviceSave')}
+                        </button>
+                      )}
+                      {draft && (
+                        <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+                          <input
+                            value={draft.name}
+                            maxLength={20}
+                            onChange={(ev) => setDeviceDraft({ address: entry.address, name: ev.target.value })}
+                            style={{ flex: 1, minWidth: 0, padding: '5px 8px', borderRadius: '5px', border: `1px solid ${COLORS.border}`, backgroundColor: COLORS.bg, color: COLORS.textPrimary, fontSize: '12px' }}
+                          />
+                          <span style={{ alignSelf: 'center', fontSize: '11px', fontFamily: 'monospace', color: contactNameOk(draft.name) ? COLORS.textSecondary : '#f0a35a' }}>
+                            {draft.name.length}/20
+                          </span>
+                          <button
+                            onClick={() => saveToDevice(entry.address, draft.name)}
+                            disabled={deviceBusy !== null || !contactNameOk(draft.name)}
+                            style={{ padding: '5px 10px', borderRadius: '5px', border: 'none', backgroundColor: COLORS.gold, color: '#000', fontSize: '11px', fontWeight: 600, cursor: 'pointer', opacity: contactNameOk(draft.name) ? 1 : 0.5 }}
+                          >
+                            {deviceBusy === entry.address ? t('addressbook.deviceSaving') : t('addressbook.deviceSave')}
+                          </button>
+                          <button
+                            onClick={() => { setDeviceDraft(null); setDeviceMsg(null) }}
+                            style={{ padding: '5px 8px', borderRadius: '5px', border: `1px solid ${COLORS.border}`, backgroundColor: 'transparent', color: COLORS.textSecondary, fontSize: '11px', cursor: 'pointer' }}
+                          >
+                            {t('addressbook.cancelBtn')}
+                          </button>
+                        </div>
+                      )}
+                      {msg && (
+                        <p style={{ margin: '4px 0 0', fontSize: '11px', lineHeight: 1.5, color: msg.ok ? '#68d391' : '#f0a35a', whiteSpace: 'normal' }}>{msg.text}</p>
+                      )}
+                    </div>
+                  )
+                })()}
               </div>
 
               {/* Actions */}

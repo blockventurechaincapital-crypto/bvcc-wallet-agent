@@ -5,9 +5,9 @@ import {
   parseUnits, formatUnits, hashTypedData, hashMessage, type Address, type Hex, type PublicClient,
 } from 'viem'
 import {
-  classifyCall, buildKnownSet, getAtomicBatchEnabled, getMaxGas, newBatchId, recordBatch,
+  classifyCall, buildKnownSet, getAtomicBatchEnabled, getMaxGas, newBatchId, recordBatch, sendCallsResult,
   getApproveInfo, encodeApproveAmount, MAX_UINT256, PCS_PERMIT2,
-  type WcCall, type CallRisk, type RiskLevel,
+  type WcCall, type CallRisk, type RiskLevel, type WcResult,
   type Tr,
 } from '@/lib/wcCalls'
 import { isUnlimited } from '@/lib/allowanceLimits'
@@ -19,7 +19,10 @@ import { erc7739TypedDataDigest } from '@/lib/erc7739'
 import type { PendingRequestTypes } from '@walletconnect/types'
 import { BVCC_WALLET_ABI } from '@/lib/abis'
 import { ENTRYPOINT_ADDRESS, ENTRYPOINT_ABI, BATCH_MODE } from '@/lib/entrypoint'
-import { USEROP_VERIFICATION_GAS, USEROP_PREVERIFICATION_GAS } from '@/lib/executeUserOp'
+import { USEROP_VERIFICATION_GAS, USEROP_PREVERIFICATION_GAS, userOpTotalGas, walletSignerGas } from '@/lib/executeUserOp'
+import { signUserOpHash } from '@/lib/walletGeneration'
+import { assertCallDataFits, quantumWalletFor, signMessageOnDevice, signTypedOnDevice, typedSigningPlan, type TypedDataInput } from '@/lib/quantum/wallet'
+import { quantumErrorText } from '@/lib/quantum/errors'
 import { authenticateWebAuthn } from '@/lib/webauthn'
 import { useNetwork } from '@/lib/NetworkContext'
 import { getNetwork, NETWORKS } from '@/lib/networks'
@@ -105,11 +108,11 @@ function hexToBytes(hex: Hex): Uint8Array {
 
 interface WcConnectModalProps {
   request: PendingRequestTypes.Struct
-  onApprove: (result: string) => void
+  onApprove: (result: WcResult) => void
   /** Responde a la dApp SIN cerrar el modal. La respuesta no puede depender de
    *  que un humano pulse un boton: si el usuario se va, la operacion ya se hizo
    *  y la dApp se quedaria creyendo que fallo. */
-  onRespond?: (result: string) => void
+  onRespond?: (result: WcResult) => void
   onClose?: () => void
   onReject: () => void
   walletAddress: string
@@ -208,6 +211,19 @@ function friendlyError(raw: string, t: Tr): string {
   return raw
 }
 
+/** execute(BATCH_MODE, calls) de la wallet: el callData de una operación con N llamadas. */
+function encodeBatch(exec: { target: Address; value: bigint; callData: Hex }[]): Hex {
+  const executionData = encodeAbiParameters(
+    [{ type: 'tuple[]', components: [
+      { name: 'target', type: 'address' },
+      { name: 'value', type: 'uint256' },
+      { name: 'callData', type: 'bytes' },
+    ]}],
+    [exec]
+  )
+  return encodeFunctionData({ abi: BVCC_WALLET_ABI, functionName: 'execute', args: [BATCH_MODE, executionData] })
+}
+
 // Importe nativo exacto, recortado (nunca redondeado hacia arriba: 0,0008075 no
 // puede enseñarse como 0,000808 cuando la dApp dice 0,000807) y con el símbolo de
 // la red de la petición, no "ETH" siempre.
@@ -239,6 +255,8 @@ export default function WcConnectModal({
   const { network: currentNetwork } = useNetwork()
   const { t } = useI18n()
   const submitUserOp = useSubmitUserOp()
+  // A BVCC Quantum Wallet signs on its USB device instead of a passkey (lib/quantum).
+  const quantum = quantumWalletFor(walletAddress)
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState('')
   // Resultado confirmado, pendiente de que el usuario lo vea. Antes se llamaba a
@@ -253,8 +271,8 @@ export default function WcConnectModal({
   useEffect(() => {
     if (!resultado || respondido.current) return
     respondido.current = true
-    if (onRespond) onRespond(resultado.id)
-    else onApprove(resultado.id)   // sin onRespond, comportamiento de antes
+    if (onRespond) onRespond(respuesta(resultado.id))
+    else onApprove(respuesta(resultado.id))   // sin onRespond, comportamiento de antes
   }, [resultado])   // eslint-disable-line react-hooks/exhaustive-deps
   const [errorMsg, setErrorMsg] = useState('')
   // Firma secuencial (modo una-a-una de wallet_sendCalls)
@@ -337,7 +355,27 @@ export default function WcConnectModal({
   const txData = method === 'eth_sendTransaction' ? params[0] : null
   const signMessage = method === 'personal_sign' ? params[0] : null
   const typedData = isTypedData ? params[1] : null
-  const sendCalls = method === 'wallet_sendCalls' ? (params[0] as { calls?: WcCall[] }) : null
+  // A quantum wallet's device decodes some permits (Permit2 PermitSingle and PermitBatch, EIP-2612
+  // Permit) and signs any other EIP-712 data only blind, with BLIND TYPED DATA on. What it refuses
+  // either way is refused here, before any approval: the user just rejects, and the dApp gets its answer.
+  const quantumTypedPlan = useMemo((): { refusal: string | null; blind: boolean } | null => {
+    if (!quantum || !isTypedData || !typedData) return null
+    try {
+      const td = (typeof typedData === 'string' ? JSON.parse(typedData) : typedData) as TypedDataInput
+      const domain = { ...(td.domain ?? {}) }
+      if (domain.chainId !== undefined) domain.chainId = Number(domain.chainId)
+      return { refusal: null, blind: typedSigningPlan({ ...td, domain }, network.chainId, quantum).blind }
+    } catch (err) {
+      return { refusal: quantumErrorText(t, err), blind: false }
+    }
+  }, [quantum, isTypedData, typedData, network.chainId, t])
+  const quantumTypedRefusal = quantumTypedPlan?.refusal ?? null
+  const quantumBlindTyped = quantumTypedPlan?.blind === true
+  const sendCalls = method === 'wallet_sendCalls' ? (params[0] as { calls?: WcCall[]; version?: string }) : null
+  // Lo que recibe la dApp: el hash, o el id del lote en el formato de su versión de EIP-5792.
+  function respuesta(id: string): WcResult {
+    return sendCalls ? sendCallsResult(sendCalls.version, id) : id
+  }
 
   // ── Clasificación de riesgo de las llamadas ────────────────────────────────
   const known = useMemo(() => buildKnownSet(walletAddress), [walletAddress])
@@ -386,8 +424,8 @@ export default function WcConnectModal({
   // token de 6 decimales se escribía como si tuviera 18.
   const [callTokenMeta, setCallTokenMeta] = useState<Record<string, TokenMeta>>({})
   const risks = useMemo(
-    () => effectiveCalls.map((c, i) => classifyCall(c, known, t, { self: walletAddress, saldoToken: approveBalances[i], nativeSymbol: network.nativeToken.symbol, tokenMeta: callTokenMeta })),
-    [effectiveCalls, known, walletAddress, approveBalances, network.nativeToken.symbol, callTokenMeta], // eslint-disable-line react-hooks/exhaustive-deps
+    () => effectiveCalls.map((c, i) => classifyCall(c, known, t, { self: walletAddress, saldoToken: approveBalances[i], nativeSymbol: network.nativeToken.symbol, tokenMeta: callTokenMeta, chainId: network.chainId })),
+    [effectiveCalls, known, walletAddress, approveBalances, network.nativeToken.symbol, callTokenMeta, network.chainId], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const callTokens = useMemo(() => {
     const set = new Set<string>()
@@ -413,6 +451,28 @@ export default function WcConnectModal({
   }, [callTokens, tokensLeidos, publicClient])
 
   const seqMode = method === 'wallet_sendCalls' && !atomicMode
+
+  // A quantum wallet's device signs up to 8 KB of callData: say so before the user approves.
+  const quantumTxRefusal = useMemo(() => {
+    const now = seqMode ? effectiveCalls.slice(seqIndex, seqIndex + 1) : effectiveCalls
+    if (!quantum || !now.length) return null
+    try {
+      assertCallDataFits(encodeBatch(toExec(now)))
+      return null
+    } catch (err) {
+      // Calls that do not even encode fail later, with their own error.
+      return (err as { code?: unknown })?.code === 'CALLDATA_TOO_LARGE' ? quantumErrorText(t, err) : null
+    }
+  }, [quantum, seqMode, seqIndex, effectiveCalls, t]) // eslint-disable-line react-hooks/exhaustive-deps
+  const quantumRefusal = quantumTypedRefusal ?? quantumTxRefusal
+  // A Permit2 permit usually ends up inside the dApp's next transaction: the network then checks
+  // two ML-DSA-65 signatures, which nearly doubles the gas.
+  const quantumPermitHint = !!quantum && !atomicMode && isTypedData && !quantumTypedRefusal && (() => {
+    try {
+      const primary = (typeof typedData === 'string' ? JSON.parse(typedData) : typedData)?.primaryType
+      return primary === 'PermitSingle' || primary === 'PermitBatch'
+    } catch { return false }
+  })()
 
   // ── Lo que se firma sin enviar nada ────────────────────────────────────────
   // Estas dos vías no pasaban por ninguna clasificación: el typed data se pintaba
@@ -597,10 +657,14 @@ export default function WcConnectModal({
         })
       } catch { estimated = false; break }
     }
+    const measured = estimated ? callGasLimit : 0n
     callGasLimit = estimated ? callGasLimit * 2n + 150_000n : 1_500_000n * BigInt(exec.length)
     const cap = getMaxGas(network.chainId)               // por red (L1 3M / L2 8M) o override del usuario
     if (callGasLimit < 500_000n) callGasLimit = 500_000n
     if (callGasLimit > cap) callGasLimit = cap >= 500_000n ? cap : 500_000n
+    // Un permiso de una cartera cuántica dentro de la llamada son ~3,7 M más (la red comprueba otra
+    // firma ML-DSA-65): por debajo de lo medido fallaría seguro, y el gas se pagaría igual.
+    if (quantum && callGasLimit < measured * 115n / 100n) callGasLimit = measured * 115n / 100n
     return { maxFeePerGas, maxPriorityFeePerGas, callGasLimit }
   }
 
@@ -611,19 +675,7 @@ export default function WcConnectModal({
     if (!calls.length) throw new Error(t('connect.errNoCalls'))
 
     const exec = toExec(calls)
-    const executionData = encodeAbiParameters(
-      [{ type: 'tuple[]', components: [
-        { name: 'target', type: 'address' },
-        { name: 'value', type: 'uint256' },
-        { name: 'callData', type: 'bytes' },
-      ]}],
-      [exec]
-    )
-    const callData = encodeFunctionData({
-      abi: BVCC_WALLET_ABI,
-      functionName: 'execute',
-      args: [BATCH_MODE, executionData],
-    })
+    const callData = encodeBatch(exec)
 
     setLoadingMsg(t('connect.fetchingNonce'))
     const nonce = await publicClient.readContract({
@@ -641,8 +693,9 @@ export default function WcConnectModal({
       nonce,
       initCode: '0x' as Hex,
       callData,
-      accountGasLimits: packBytes32(VERIF_GAS, callGasLimit),
-      preVerificationGas: PREVERIF_GAS,
+      // A quantum wallet's ML-DSA-65 check needs ~3.9M verification gas (lib/quantum/wallet.ts).
+      accountGasLimits: packBytes32(quantum ? walletSignerGas(walletAddress, callData).verification : VERIF_GAS, callGasLimit),
+      preVerificationGas: quantum ? walletSignerGas(walletAddress, callData).preVerification : PREVERIF_GAS,
       gasFees: packBytes32(maxPriorityFeePerGas, maxFeePerGas),
       paymasterAndData: '0x' as Hex,
       signature: '0x' as Hex,
@@ -657,8 +710,12 @@ export default function WcConnectModal({
       args: [userOp],
     }) as Hex
 
-    setLoadingMsg(t('connect.waitingFaceId'))
-    const signature = await signDigestWithWebAuthn(userOpHash)
+    setLoadingMsg(quantum ? t('quantum.waitingDevice') : t('connect.waitingFaceId'))
+    // A quantum wallet signs on the USB device, which shows every call (or, with blind
+    // signing on, the undecoded ones) before the user approves.
+    const signature = quantum
+      ? await signUserOpHash({ client: publicClient, network, walletAddress: walletAddress as Address, credentialId: null, userOp, userOpHash })
+      : await signDigestWithWebAuthn(userOpHash)
 
     // ── 7. Enviar (bundler o fallback wallet conectada) ─────────────────────
     setLoadingMsg(t('connect.sendingTx'))
@@ -722,7 +779,10 @@ export default function WcConnectModal({
         if (atomicMode) {
           // ── Modo ATÓMICO (opt-in): todas las calls en un userOp, una Face ID ──
           const txHash = await buildAndSubmitBatch(calls, gasOverride)
-          const id = newBatchId()
+          // Un lote atómico es una sola transacción: su hash sirve de id, y la dApp puede
+          // seguir preguntando por él aunque esta página se recargue.
+          const id = txHash
+          recordBatch(id, network.chainId, [txHash as Hex])
           setResultado({ id, hash: txHash as Hex, estado: 'esperando' })
           // Antes se daba por aprobado con solo tener el hash. Un préstamo o un
           // LP puede minarse y fallar por dentro: se lo estábamos diciendo a la
@@ -736,7 +796,6 @@ export default function WcConnectModal({
           if (res.estado === 'reemplazada') {
             throw new Error('Otra transacción ocupó su lugar antes de confirmar. No se ha movido nada: vuelve a intentarlo.')
           }
-          recordBatch(id, network.chainId, [txHash as Hex])
           setResultado({ id, hash: txHash as Hex, estado: res.estado === 'confirmada' ? 'confirmada' : 'pendiente' })
         } else {
           // ── Modo SECUENCIAL (por defecto): firma la call actual, espera a que
@@ -774,12 +833,19 @@ export default function WcConnectModal({
         // sobre PersonalSign(bytes prefixed). Firmado con Face ID. El verificador
         // (dApp/contrato) valida vía ERC-1271 isValidSignature.
         const msgHex = signMessage as Hex
-        setLoadingMsg(t('connect.computingHash'))
-        const verifierDomain = await getVerifierDomain()
-        const digest = hashMessage7739({ message: { raw: msgHex }, verifierDomain })
+        let sig: Hex
+        if (quantum) {
+          // The device shows the full text and builds the same ERC-7739 digest itself.
+          setLoadingMsg(t('quantum.waitingDevice'))
+          sig = await signMessageOnDevice({ network, record: quantum, message: hexToBytes(msgHex) })
+        } else {
+          setLoadingMsg(t('connect.computingHash'))
+          const verifierDomain = await getVerifierDomain()
+          const digest = hashMessage7739({ message: { raw: msgHex }, verifierDomain })
 
-        setLoadingMsg(t('connect.waitingFaceId'))
-        const sig = await signDigestWithWebAuthn(digest)
+          setLoadingMsg(t('connect.waitingFaceId'))
+          sig = await signDigestWithWebAuthn(digest)
+        }
 
         await assertValidOnChain(hashMessage({ raw: msgHex }), sig)
         onApprove(sig)
@@ -800,13 +866,20 @@ export default function WcConnectModal({
           domain.chainId = Number(domain.chainId)
         }
 
-        setLoadingMsg(t('connect.computingHash'))
-        const verifierDomain = await getVerifierDomain()
-        const digest = erc7739TypedDataDigest({ domain, types, primaryType, message, verifierDomain })
+        let wrapped: Hex
+        if (quantum) {
+          // Only the two permits the device decodes (Permit2, EIP-2612); it rebuilds their hash.
+          setLoadingMsg(t('quantum.waitingDevice'))
+          wrapped = await signTypedOnDevice({ network, record: quantum, typedData: { domain, types, primaryType, message } as TypedDataInput })
+        } else {
+          setLoadingMsg(t('connect.computingHash'))
+          const verifierDomain = await getVerifierDomain()
+          const digest = erc7739TypedDataDigest({ domain, types, primaryType, message, verifierDomain })
 
-        setLoadingMsg(t('connect.waitingFaceId'))
-        const webauthnSig = await signDigestWithWebAuthn(digest)
-        const wrapped = wrapTypedDataSignature({ domain, types, primaryType, message, signature: webauthnSig })
+          setLoadingMsg(t('connect.waitingFaceId'))
+          const webauthnSig = await signDigestWithWebAuthn(digest)
+          wrapped = wrapTypedDataSignature({ domain, types, primaryType, message, signature: webauthnSig })
+        }
 
         await assertValidOnChain(hashTypedData({ domain, types, primaryType, message }), wrapped)
         onApprove(wrapped)
@@ -818,7 +891,9 @@ export default function WcConnectModal({
       // Si ya se habia pintado el panel de espera y luego resulta que la
       // operacion fallo, hay que retirarlo: si no, el error queda tapado detras.
       setResultado(null)
-      setErrorMsg(friendlyError(err instanceof Error ? err.message : String(err), t))
+      setErrorMsg(quantum && typeof (err as { code?: unknown })?.code === 'string'
+        ? quantumErrorText(t, err)
+        : friendlyError(err instanceof Error ? err.message : String(err), t))
     } finally {
       setLoading(false)
       setLoadingMsg('')
@@ -917,7 +992,7 @@ export default function WcConnectModal({
             {resultado.hash.slice(0, 10)}...{resultado.hash.slice(-8)} ↗
           </a>
           <button
-            onClick={() => (onClose ? onClose() : onApprove(resultado.id))}
+            onClick={() => (onClose ? onClose() : onApprove(respuesta(resultado.id)))}
             style={{ width: '100%', padding: '12px', backgroundColor: '#D4AF37', border: 'none', borderRadius: '8px', color: '#000', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
           >
             {t('connect.doneBtn')}
@@ -1168,7 +1243,7 @@ export default function WcConnectModal({
                   onChange={(v) => { setGasEdited(true); setGasLimit(v) }} />
                 {(() => {
                   let prefund: bigint | null = null
-                  try { prefund = (VERIF_GAS + BigInt(gasLimit || '0') + PREVERIF_GAS) * parseGwei(gasMaxFee || '0') } catch { prefund = null }
+                  try { prefund = userOpTotalGas(walletAddress, BigInt(gasLimit || '0')) * parseGwei(gasMaxFee || '0') } catch { prefund = null }
                   const exceeds = prefund !== null && walletBalance !== null && prefund > walletBalance
                   return (
                     <div style={{ marginTop: '2px', fontSize: '10px', color: exceeds ? '#fc8181' : '#4a5568', lineHeight: 1.6 }}>
@@ -1206,8 +1281,30 @@ export default function WcConnectModal({
           </div>
         )}
 
-        {/* Error */}
-        {errorMsg && (
+        {quantumBlindTyped && !errorMsg && (
+          <div style={{
+            padding: '8px 12px', marginBottom: '16px',
+            backgroundColor: 'rgba(237,137,54,0.08)',
+            border: '1px solid rgba(237,137,54,0.35)',
+            borderRadius: '5px', fontSize: '11px', color: '#ed8936', lineHeight: 1.5,
+          }}>
+            {t('quantum.blindTypedNotice')}
+          </div>
+        )}
+
+        {quantumPermitHint && !errorMsg && (
+          <div style={{
+            padding: '8px 12px', marginBottom: '16px',
+            backgroundColor: 'rgba(212,175,55,0.06)',
+            border: '1px solid rgba(212,175,55,0.25)',
+            borderRadius: '5px', fontSize: '11px', color: '#D4AF37', lineHeight: 1.5,
+          }}>
+            {t('quantum.permitHint')}
+          </div>
+        )}
+
+        {/* Error (or, for a quantum wallet, what its device cannot sign) */}
+        {(errorMsg || quantumRefusal) && (
           <div style={{
             padding: '8px 12px', marginBottom: '16px',
             backgroundColor: 'rgba(252,129,129,0.06)',
@@ -1216,7 +1313,7 @@ export default function WcConnectModal({
             fontSize: '11px', color: '#fc8181', fontFamily: 'IBM Plex Mono, monospace',
             wordBreak: 'break-word',
           }}>
-            {errorMsg}
+            {errorMsg || quantumRefusal}
           </div>
         )}
 
@@ -1264,7 +1361,7 @@ export default function WcConnectModal({
 
           <button
             onClick={handleApprove}
-            disabled={loading || blocked || (needsAck && !ack)}
+            disabled={loading || blocked || !!quantumRefusal || (needsAck && !ack)}
             style={{
               flex: 1, padding: '11px 0',
               backgroundColor: (loading || blocked || (needsAck && !ack)) ? 'rgba(212,175,55,0.4)' : '#D4AF37',
@@ -1290,8 +1387,8 @@ export default function WcConnectModal({
                   <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 {seqMode
-                  ? t('connect.signNumber', { n: seqIndex + 1 })
-                  : t('connect.approveWithFaceId')}
+                  ? (quantum ? `${t('quantum.signWithDevice')} · ${seqIndex + 1}/${allCalls.length}` : t('connect.signNumber', { n: seqIndex + 1 }))
+                  : quantum ? t('quantum.signWithDevice') : t('connect.approveWithFaceId')}
               </>
             )}
           </button>

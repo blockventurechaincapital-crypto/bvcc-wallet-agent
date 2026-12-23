@@ -7,14 +7,14 @@ import { WALLET_TYPE_ABI } from './abis'
 import { rpcTransport } from './rpc'
 
 export interface WalletTypeState {
-  walletType: 0 | 1 | null  // 0 = STANDARD, 1 = AGENT, null = unknown/loading
+  walletType: 0 | 1 | 2 | null  // 0 = STANDARD, 1 = AGENT, 2 = BVCC QUANTUM WALLET, null = unknown/loading
   isLoading: boolean
 }
 
 export function useWalletType(): WalletTypeState {
   const { address, isLoaded } = useWalletAddress()
   const { network } = useNetwork()
-  const [walletType, setWalletType] = useState<0 | 1 | null>(null)
+  const [walletType, setWalletType] = useState<0 | 1 | 2 | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function useWalletType(): WalletTypeState {
       functionName: 'walletType',
     })
       .then((result) => {
-        setWalletType(result === 1 ? 1 : 0)
+        setWalletType(result === 1 ? 1 : result === 2 ? 2 : 0)
       })
       .catch(() => {
         setWalletType(null)

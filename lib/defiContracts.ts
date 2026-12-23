@@ -1,4 +1,5 @@
 import type { Address } from 'viem'
+import { AAVE_MARKETS } from './quantum/aave.js'
 
 // Uniswap V3 NonfungiblePositionManager (ERC721Enumerable) por chainId.
 export const V3_NFPM: Record<number, Address> = {
@@ -50,6 +51,8 @@ const NAMED: Record<string, string> = {
   '0x5e325eda8064b456f4781070c0738d849c824258': 'Uniswap Universal Router',
   '0xc36442b4a4522e871399cd717abdd847ab11fe88': 'Uniswap V3 Positions',
   '0xd88f38f930b7952f2db2432cb002e7abbf3dd869': 'Uniswap V4 Positions',
+  // Aave V3 of every network the device reads (lib/quantum/aave.js): the Pool and the native coin's gateway.
+  ...Object.fromEntries(AAVE_MARKETS.flatMap((m) => [[m.pool, 'Aave V3 Pool'], [m.gateway, 'Aave gateway']])),
 }
 
 export function spenderLabel(addr: string): string | null {

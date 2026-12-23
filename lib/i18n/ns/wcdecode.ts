@@ -63,6 +63,15 @@ export const wcdecode = {
       aaveBorrow: 'Borrow {amt} on Aave',
       aaveRepay: 'Repay {amt} to Aave',
       warnAaveBorrow: 'Creates debt on Aave',
+      aaveWithdrawAll: 'Withdraw all your {sym} from Aave',
+      aaveRepayAll: 'Repay all your {sym} debt on Aave',
+      aaveCollateralOn: 'Use {sym} as collateral on Aave',
+      aaveCollateralOff: 'Stop using {sym} as collateral on Aave',
+      aaveEMode: 'Set your Aave E-Mode to category {n} (0 turns it off)',
+      aaveDelegateGateway: 'Let Aave\'s {nat} gateway borrow up to {amt} in your name',
+      aaveDelegateOther: 'Let {addr} borrow up to {amt} in your name on Aave',
+      warnAaveDelegate: 'The gateway borrows {nat} for you; the debt is yours',
+      warnAaveDelegateUnknown: 'That address could borrow against your collateral and leave the debt to you',
 
       // ── Uniswap v3 liquidity ──
       lpMint: 'Add liquidity · {a} + {b}',
@@ -217,6 +226,15 @@ export const wcdecode = {
       aaveBorrow: 'Pedir prestado {amt} en Aave',
       aaveRepay: 'Devolver {amt} a Aave',
       warnAaveBorrow: 'Genera deuda en Aave',
+      aaveWithdrawAll: 'Retirar todo tu {sym} de Aave',
+      aaveRepayAll: 'Devolver toda tu deuda de {sym} en Aave',
+      aaveCollateralOn: 'Usar {sym} como garantía en Aave',
+      aaveCollateralOff: 'Dejar de usar {sym} como garantía en Aave',
+      aaveEMode: 'Poner tu E-Mode de Aave en la categoría {n} (0 lo desactiva)',
+      aaveDelegateGateway: 'Permitir al gateway de {nat} de Aave pedir prestado hasta {amt} en tu nombre',
+      aaveDelegateOther: 'Permitir a {addr} pedir prestado hasta {amt} en tu nombre en Aave',
+      warnAaveDelegate: 'El gateway pide {nat} prestado por ti; la deuda es tuya',
+      warnAaveDelegateUnknown: 'Esa dirección podría pedir prestado con tu garantía y dejarte la deuda',
 
       // ── Liquidez Uniswap v3 ──
       lpMint: 'Añadir liquidez · {a} + {b}',

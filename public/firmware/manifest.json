@@ -1,0 +1,136 @@
+{
+  "_comment": "Signed BVCC Quantum Wallet firmware. updates: the latest version for each board and build (open: no eFuses; secure: secure boot and flash encryption); from: the oldest version that can install it. install: first installation from the browser (erases the board). Every app here is signed with a BVCC release key: scripts/check-firmware-manifest.mjs refuses anything else.",
+  "updates": {
+    "s335": {
+      "secure": {
+        "version": "1.4.8",
+        "from": "1.4.4",
+        "file": "bvcc-quantum-signer-1.4.8-s335-secure.bin",
+        "size": 987136,
+        "sha256": "51d8449adf2f5623c1507b5e8fc0d0de47bf5ba172859863ed91e0331d54e650"
+      }
+    }
+  },
+  "install": {
+    "cyd28": {
+      "open": {
+        "version": "1.4.8",
+        "files": [
+          {
+            "file": "install/cyd28/open/bootloader.bin",
+            "address": 4096,
+            "size": 23616,
+            "sha256": "b286393dd222774d67cdadf2d1c233d6cba65e3a9bf34830937b65988a747fc4"
+          },
+          {
+            "file": "install/cyd28/open/partition-table.bin",
+            "address": 32768,
+            "size": 3072,
+            "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1"
+          },
+          {
+            "file": "install/cyd28/open/ota_data_initial.bin",
+            "address": 57344,
+            "size": 8192,
+            "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f"
+          },
+          {
+            "file": "install/cyd28/open/BVCC_Quantum_Signer_Open.bin",
+            "address": 65536,
+            "size": 724992,
+            "sha256": "50846b455d47f620c837aa4f0254662345501cab4d63112e332515f647a7ceef"
+          }
+        ]
+      },
+      "secure": {
+        "version": "1.4.8",
+        "files": [
+          {
+            "file": "install/cyd28/secure/bootloader.bin",
+            "address": 4096,
+            "size": 40960,
+            "sha256": "48cec13cbeb31132648178e5f6f1ae0481b3d235cd89d5d7d2e4711c8a9dda5e"
+          },
+          {
+            "file": "install/cyd28/secure/partition-table.bin",
+            "address": 65536,
+            "size": 3072,
+            "sha256": "11a7a2ae94cf104d6ffec13ff1f777d9c63712a914ce409c2eb7991748a35da1"
+          },
+          {
+            "file": "install/cyd28/secure/ota_data_initial.bin",
+            "address": 90112,
+            "size": 8192,
+            "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f"
+          },
+          {
+            "file": "install/cyd28/secure/BVCC_Quantum_Signer.bin",
+            "address": 131072,
+            "size": 790528,
+            "sha256": "32c53bff28d66103026c848d43836af8f60d136f7b3f94fbae0166d8bd13fdae"
+          }
+        ]
+      }
+    },
+    "s335": {
+      "open": {
+        "version": "1.4.8",
+        "files": [
+          {
+            "file": "install/s335/open/bootloader.bin",
+            "address": 0,
+            "size": 20128,
+            "sha256": "92b182b008e95728f79077b09a311616d5334dfb1966b9cf094b46fc49103a56"
+          },
+          {
+            "file": "install/s335/open/partition-table.bin",
+            "address": 32768,
+            "size": 3072,
+            "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1"
+          },
+          {
+            "file": "install/s335/open/ota_data_initial.bin",
+            "address": 57344,
+            "size": 8192,
+            "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f"
+          },
+          {
+            "file": "install/s335/open/BVCC_Quantum_Signer_Open.bin",
+            "address": 65536,
+            "size": 987136,
+            "sha256": "cfede21d9b15eeccff0e824877dc76cc4dbf9cec53e1bdb92a8f086016420188"
+          }
+        ]
+      },
+      "secure": {
+        "version": "1.4.8",
+        "files": [
+          {
+            "file": "install/s335/secure/bootloader.bin",
+            "address": 0,
+            "size": 40960,
+            "sha256": "340c1a3b707cf143eb72e90e41b906fd0d4e33394b5265e5b66e1a7f4adb5838"
+          },
+          {
+            "file": "install/s335/secure/partition-table.bin",
+            "address": 65536,
+            "size": 3072,
+            "sha256": "11a7a2ae94cf104d6ffec13ff1f777d9c63712a914ce409c2eb7991748a35da1"
+          },
+          {
+            "file": "install/s335/secure/ota_data_initial.bin",
+            "address": 90112,
+            "size": 8192,
+            "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f"
+          },
+          {
+            "file": "install/s335/secure/BVCC_Quantum_Signer.bin",
+            "address": 131072,
+            "size": 987136,
+            "sha256": "51d8449adf2f5623c1507b5e8fc0d0de47bf5ba172859863ed91e0331d54e650"
+          }
+        ]
+      }
+    }
+  }
+}

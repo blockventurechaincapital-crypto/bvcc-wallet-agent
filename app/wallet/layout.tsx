@@ -13,6 +13,10 @@ import OutdatedWalletNotice from '@/components/OutdatedWalletNotice'
 import RecoveryMissingNotice from '@/components/RecoveryMissingNotice'
 import StaleCredentialNotice from '@/components/StaleCredentialNotice'
 import ActiveNetworkIcons from '@/components/ActiveNetworkIcons'
+import QuantumDeviceStatus from '@/components/QuantumDeviceStatus'
+import QuantumSignPrompt from '@/components/QuantumSignPrompt'
+import { forgetQuantumWallet } from '@/lib/quantum/wallet'
+import { disconnectDevice } from '@/lib/quantum/device'
 
 const COLORS = {
   bg: '#06080f',
@@ -168,12 +172,19 @@ export default function WalletLayout({ children }: { children: React.ReactNode }
   const [address, setAddress] = useState<string>('')
   const [copied, setCopied] = useState(false)
 
+  // BVCC Quantum Wallet (walletType 2): the USB device decodes ETH / ERC-20 sends, approvals,
+  // Uniswap swaps and, from firmware 1.3.0, Uniswap v4/v3 liquidity positions. The account has no
+  // agents or guardians, so those entries are not offered. dApps (WalletConnect) are offered: the
+  // device signs sign-in messages and the permits it decodes, and other calls only with BLIND
+  // SIGNING turned on on the device.
+  const isQuantum = walletType === 2
+
   const navSections = useMemo(() => {
     const defiItems: NavItem[] = [
       { label: t('nav.swap'), href: '/wallet/swap', icon: <IconSwap />, disabled: false },
-      { label: t('nav.positions'), href: '/wallet/positions', icon: <IconLiquidity />, disabled: false },
-      { label: t('nav.dapps'), href: '/wallet/dapps', icon: <IconDapps />, disabled: false },
     ]
+    defiItems.push({ label: t('nav.positions'), href: '/wallet/positions', icon: <IconLiquidity />, disabled: false })
+    defiItems.push({ label: t('nav.dapps'), href: '/wallet/dapps', icon: <IconDapps />, disabled: false })
     if (walletType === 1) {
       defiItems.push({ label: t('nav.agents'), href: '/wallet/agents', icon: <IconAgent />, disabled: false })
     }
@@ -203,8 +214,8 @@ export default function WalletLayout({ children }: { children: React.ReactNode }
       { label: t('nav.mobileOverview'), href: '/wallet', icon: <IconAssets />, disabled: false },
       { label: t('nav.mobileTransactions'), href: '/wallet/transactions', icon: <IconHistory />, disabled: false },
       { label: t('nav.mobileSwap'), href: '/wallet/swap', icon: <IconSwap />, disabled: false },
-      { label: t('nav.mobileDapps'), href: '/wallet/dapps', icon: <IconDapps />, disabled: false },
     ]
+    items.push({ label: t('nav.mobileDapps'), href: '/wallet/dapps', icon: <IconDapps />, disabled: false })
     if (walletType === 1) {
       items.push({ label: t('nav.mobileAgents'), href: '/wallet/agents', icon: <IconAgent />, disabled: false })
     }
@@ -237,6 +248,8 @@ export default function WalletLayout({ children }: { children: React.ReactNode }
   const handleDisconnect = () => {
     localStorage.removeItem('bvcc_wallet_credential')
     localStorage.removeItem('bvcc_active_wallet')
+    forgetQuantumWallet()
+    void disconnectDevice()
     router.push('/')
   }
 
@@ -594,13 +607,16 @@ export default function WalletLayout({ children }: { children: React.ReactNode }
             </a>
             <LanguageSwitcher compact className="topbar-lang" />
             <LanguageSwitcher className="topbar-lang-full" />
+            {address && <QuantumDeviceStatus walletAddress={address} />}
             <WalletConnectButton />
             <NetworkSelector className="topbar-network" />
             <ConnectButton />
           </div>
           <OutdatedWalletNotice />
-          <RecoveryMissingNotice />
-          <StaleCredentialNotice />
+          {/* Guardians and the passkey credential are V5 things: a quantum account has neither. */}
+          {!isQuantum && <RecoveryMissingNotice />}
+          {!isQuantum && <StaleCredentialNotice />}
+          <QuantumSignPrompt />
           <div className="wallet-main" style={{ flex: 1, overflowY: 'auto' }}>
             {children}
           </div>

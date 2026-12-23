@@ -5,6 +5,7 @@
 // active language comes from useI18n. Canonical English markdown lives in the
 // monorepo's docs/*.md — keep lib/docs/* in sync.
 import Link from 'next/link'
+import Image from 'next/image'
 import DocsToc from '@/components/DocsToc'
 import { useI18n } from '@/lib/i18n/I18nContext'
 import { DOC_FLAT, DOCS_UI, slugifyHeading, type DocSlug } from '@/lib/docs/nav'
@@ -18,6 +19,7 @@ export type DocBlock =
   | { type: 'code'; lang: string; code: string }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'callout'; tone: 'warn' | 'info'; text: string }
+  | { type: 'gallery'; items: { src: string; alt: string; caption: string }[] }
 
 export interface DocContent {
   title: string
@@ -256,6 +258,32 @@ function Block({ block }: { block: DocBlock }) {
             {block.tone === 'warn' ? '⚠' : 'ℹ'}
           </span>
           <Inline text={block.text} />
+        </div>
+      )
+    case 'gallery':
+      // Photos of the device (public/quantum-device): 960 × 720, as many per row as fit (min 170 px).
+      return (
+        <div
+          style={{
+            margin: '18px 0 22px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+            gap: 14,
+          }}
+        >
+          {block.items.map((item) => (
+            <figure key={item.src} style={{ margin: 0 }}>
+              <Image
+                src={item.src}
+                alt={item.alt}
+                width={960}
+                height={720}
+                sizes="(max-width: 700px) 90vw, 260px"
+                style={{ width: '100%', height: 'auto', borderRadius: 10, border: `1px solid ${C.border}`, display: 'block' }}
+              />
+              <figcaption style={{ marginTop: 7, fontSize: 12.5, lineHeight: 1.5, color: C.dim }}>{item.caption}</figcaption>
+            </figure>
+          ))}
         </div>
       )
   }

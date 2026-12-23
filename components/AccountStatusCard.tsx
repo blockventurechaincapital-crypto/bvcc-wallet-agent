@@ -45,9 +45,9 @@ export default function AccountStatusCard({ address }: { address: string }) {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px 16px' }}>
-        <Item label={t('dashboard.accountType')} value={isLoading ? '…' : data?.walletType === 1 ? t('dashboard.typeAgent') : t('dashboard.typeSmart')} accent={data?.walletType === 1} />
+        <Item label={t('dashboard.accountType')} value={isLoading ? '…' : data?.walletType === 1 ? t('dashboard.typeAgent') : data?.walletType === 2 ? t('quantum.typeQuantum') : t('dashboard.typeSmart')} accent={data?.walletType === 1 || data?.walletType === 2} />
         <Item label={t('dashboard.accountOps')} value={isLoading ? '…' : String(data?.nonce ?? 0)} />
-        <Item label={t('dashboard.accountGuardians')} value={isLoading ? '…' : `${data?.guardianCount ?? 0} / 3`} />
+        <Item label={t('dashboard.accountGuardians')} value={isLoading ? '…' : data?.walletType === 2 ? '—' : `${data?.guardianCount ?? 0} / 3`} />
       </div>
 
       {!isLoading && !deployed && network.contracts.factory && (

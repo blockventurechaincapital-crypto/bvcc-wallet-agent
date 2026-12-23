@@ -16,6 +16,7 @@ import GuardianSetup from '@/components/GuardianSetup'
 import NetworkLogo from '@/components/NetworkLogo'
 import { useActiveNetworks, explorerAddressUrl } from '@/lib/useActiveNetworks'
 import { rpcTransport } from '@/lib/rpc'
+import { forgetQuantumWallet, quantumWalletFor } from '@/lib/quantum/wallet'
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 
@@ -314,6 +315,7 @@ export default function SettingsPage() {
     localStorage.removeItem('bvcc_active_wallet')
     localStorage.removeItem('bvcc_guardians')
     localStorage.removeItem('bvcc_address_book')
+    forgetQuantumWallet()
     router.push('/')
   }
 
@@ -514,6 +516,8 @@ export default function SettingsPage() {
           )}
 
           {/* ── Sección 3: Guardians ──────────────────────────── */}
+          {/* A BVCC Quantum Wallet account has no guardians (yet): its key lives on the device. */}
+          {walletTypeValue !== 2 && (
           <div className="settings-section" style={{ marginBottom: '28px' }}>
             <SectionLabel>{t('settings.sectionGuardians')}</SectionLabel>
             <Card>
@@ -652,6 +656,7 @@ export default function SettingsPage() {
               </div>
             </Card>
           </div>
+          )}
 
           {/* ── Sección: Seguridad ────────────────────────────── */}
           <div className="settings-section" style={{ marginBottom: '28px' }}>
@@ -699,6 +704,11 @@ export default function SettingsPage() {
                     <p style={{ margin: '0 0 8px', fontSize: '11px', color: COLORS.textSecondary, lineHeight: 1.6 }}>
                       {t('settings.atomicDesc')}
                     </p>
+                    {quantumWalletFor(walletAddress) && (
+                      <p style={{ margin: '0 0 8px', fontSize: '11px', color: COLORS.textSecondary, lineHeight: 1.6 }}>
+                        {t('settings.atomicQuantum')}
+                      </p>
+                    )}
                     <p style={{ margin: 0, fontSize: '11px', color: '#fc8181', lineHeight: 1.6 }}>
                       ⚠️ {t('settings.atomicWarn')}
                     </p>

@@ -42,6 +42,7 @@ export const legal = {
           'You may lose funds due to mistakes, software bugs, compromised or lost devices, malicious or misconfigured agents, phishing, bad configuration, protocol failures, network issues, or market volatility.',
           'Third-party protocols, RPC providers, bridges, swaps, dApps, wallets, and on-ramp providers carry their own independent risks that BVCC does not control.',
           'During the public beta you should use small amounts only, and never use funds you cannot afford to lose.',
+          'BVCC Quantum Wallet is experimental. Its contracts, its firmware and the cryptographic libraries it relies on (SKALE mldsa-solidity for on-chain signature verification, mldsa-native on the device, @noble/post-quantum in the browser) have not been audited by an independent third party. A defect could cause the loss of funds or lock them permanently, since its accounts cannot be upgraded. Its first hardware board has no secure element. If you use it on a mainnet, use small amounts and do so at your own risk.',
         ],
       },
       nonCustodial: {
@@ -91,6 +92,7 @@ export const legal = {
         body: [
           'Standard Wallet fee: 0.05% per applicable transaction.',
           'Agent Wallet fee: 0.15% per applicable transaction.',
+          'Quantum Wallet fee: 0.15% per applicable transaction (charged by its on-chain account, the same rate as the Agent Wallet).',
           'Fees are collected automatically on-chain when applicable, within the same transaction.',
           'Fees may apply differently depending on the transaction type: native ETH transfer, ERC-20 transfer, or DeFi/swap balance increase.',
           'Blockchain gas fees and any third-party protocol fees are separate from, and additional to, BVCC Wallet fees.',
@@ -155,6 +157,7 @@ export const legal = {
           'Puedes perder fondos por errores, fallos de software, dispositivos comprometidos o perdidos, agentes maliciosos o mal configurados, phishing, mala configuración, fallos de protocolos, problemas de red o volatilidad del mercado.',
           'Los protocolos de terceros, proveedores RPC, bridges, swaps, dApps, wallets y proveedores de on-ramp tienen sus propios riesgos independientes que BVCC no controla.',
           'Durante la beta pública debes usar solo cantidades pequeñas y nunca fondos que no puedas permitirte perder.',
+          'BVCC Quantum Wallet es experimental. Sus contratos, su firmware y las librerías criptográficas de las que depende (SKALE mldsa-solidity para verificar las firmas en cadena, mldsa-native en el dispositivo, @noble/post-quantum en el navegador) no han sido auditados por un tercero independiente. Un defecto podría causar la pérdida de fondos o bloquearlos para siempre, porque sus cuentas no se pueden actualizar. Su primera placa no tiene elemento seguro. Si la usas en mainnet, hazlo con cantidades pequeñas y bajo tu propio riesgo.',
         ],
       },
       nonCustodial: {
@@ -204,6 +207,7 @@ export const legal = {
         body: [
           'Comisión de Standard Wallet: 0,05 % por transacción aplicable.',
           'Comisión de Agent Wallet: 0,15 % por transacción aplicable.',
+          'Comisión de Quantum Wallet: 0,15 % por transacción aplicable (la cobra su cuenta on-chain, la misma tarifa que la Agent Wallet).',
           'Las comisiones se cobran automáticamente on-chain cuando aplican, en la misma transacción.',
           'Las comisiones pueden aplicarse de forma distinta según el tipo de transacción: transferencia de ETH nativo, transferencia ERC-20, o incremento de saldo por DeFi/swap.',
           'Las comisiones de gas de la blockchain y cualquier comisión de protocolos de terceros son independientes y adicionales a las comisiones de BVCC Wallet.',

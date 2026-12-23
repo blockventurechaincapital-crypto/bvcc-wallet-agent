@@ -6,7 +6,8 @@
 
 <p align="center">
   Experimental open-source non-custodial smart wallet.<br>
-  Face ID / WebAuthn · ERC-4337 · Self-custodial · No KYC
+  Face ID / WebAuthn · ERC-4337 · Self-custodial · No KYC<br>
+  New: <b>BVCC Quantum Wallet</b>, a post-quantum (ML-DSA-65) USB hardware wallet you build yourself
 </p>
 
 <p align="center">
@@ -16,6 +17,7 @@
 <p align="center">
   <a href="#connect-an-ai-agent"><b>Connect an AI agent</b></a> ·
   <a href="#signing-with-dapps"><b>Signing</b></a> ·
+  <a href="#bvcc-quantum-wallet-post-quantum-usb-hardware"><b>Quantum Wallet</b></a> ·
   <a href="#documentation"><b>Documentation</b></a> ·
   <a href="docs/agent-integration.md">Agent Integration</a> ·
   <a href="docs/self-hosting.md">Self-Hosting</a> ·
@@ -37,6 +39,21 @@
 | Create wallet (Face ID) | Guardian recovery (2-of-3) |
 |:---:|:---:|
 | ![Create wallet](assets/0.png) | ![Guardian recovery](assets/3.png) |
+
+## BVCC Quantum Wallet (post-quantum, USB hardware)
+
+<p align="center">
+  <img src="public/quantum-device/board-summary.webp" width="520" alt="The BVCC Quantum Wallet board showing the summary screen of an operation before HOLD APPROVE">
+</p>
+
+The third wallet type: an ERC-4337 account whose only owner is an **ML-DSA-65** key (NIST FIPS 204, post-quantum) held by a hardware wallet you build yourself on an inexpensive ESP32 touch-screen board. The board shows every operation on its own screen and signs only after you hold APPROVE; the account checks the ML-DSA-65 signature on-chain, so no elliptic-curve key can move its funds.
+
+- **Use it:** [bvccwallet.blockventurechaincapital.com/quantum](https://bvccwallet.blockventurechaincapital.com/quantum), in Chrome or Edge on a computer (Web Serial). Sends, Uniswap swaps and dApps over WalletConnect (sign-in, Permit2 and EIP-2612 permits).
+- **Fee:** 0.15 % per applicable transaction, the same as the Agent Wallet, plus about 4 M gas per operation for the on-chain signature check.
+- **Firmware, contracts and build guide:** [github.com/blockventurechaincapital-crypto/bvcc-quantum-wallet](https://github.com/blockventurechaincapital-crypto/bvcc-quantum-wallet) (GPL-3.0). Guide on the web: [/docs/quantum](https://bvccwallet.blockventurechaincapital.com/docs/quantum).
+- **Status:** experimental. Version 1.0 is deployed on Ethereum, Arbitrum One, Base, BNB Chain and Polygon, and on the Arbitrum Sepolia testnet. Neither its code nor some of the libraries it uses (the on-chain ML-DSA-65 verifier, the post-quantum code on the device and in the browser) have been audited by a third party yet, and the first board has no secure element. If you use it on a mainnet, use small amounts and do so at your own risk.
+
+How the dashboard integrates it (bundler, gas, code checks): [BVCC Quantum Wallet (type 2)](#bvcc-quantum-wallet-type-2--usb-hardware).
 
 ## Connect an AI agent
 
@@ -132,6 +149,7 @@ This monorepo contains both halves of the project so judges can review them toge
   `BVCCWallet` / `BVCCWalletFactory` (personal) and `BVCCAgentWallet` / `BVCCAgentWalletFactory` (AI-agent, on-chain spending limits + per-selector call policies), plus the security layer — `BVCCValidatorRegistry`, `BVCCUniversalRouterValidator`, `BVCCPositionManagerValidator`, `BVCCHookRegistry`, `IBVCCValidator`.
 - **Contracts V5** — the new generation (`contracts-v5/`): `BVCCSmartWalletV5` / `BVCCAgentWalletV5` with the `BVCCAgentLogicV5` library and `BVCCWalletFactoryV5`, the `BVCCValidatorRegistryV5` / `BVCCHookRegistryV5` registries, and one validator per protocol in `src/validators/` (Universal Router, Uniswap v4 and v3 position managers, Aave v3, wrapped native token).
 - **Tests** — 312 Foundry tests (unit, fork & fuzz) for V4 in `contracts/test/`. Run with `cd contracts && forge install && forge test` (`forge install` restores the libraries, which are git-ignored like `node_modules`). V5 has 191 more (145 unit and invariant, 46 fork) in `contracts-v5/test/`; see [Contracts V5](#contracts-v5-contracts-v5) for how to run them.
+- **BVCC Quantum Wallet** — the dashboard side of the post-quantum USB hardware wallet: `lib/quantum/` (device link, review policy, signing), the `/quantum` page and the bundler's support for its accounts. The firmware and the contracts live in their own repo, [`bvcc-quantum-wallet`](https://github.com/blockventurechaincapital-crypto/bvcc-quantum-wallet).
 - **Agent tooling** — the SDK and MCP server live in their own repos, published to npm as
   [`@bvcc/agent-sdk`](https://github.com/blockventurechaincapital-crypto/bvcc-agent-sdk) and
   [`@bvcc/agent-mcp`](https://github.com/blockventurechaincapital-crypto/bvcc-agent-mcp) (MIT).
@@ -151,10 +169,11 @@ Developer docs live in [`docs/`](docs/) and on the web at [bvccwallet.blockventu
 | [Setup & Self-Hosting](docs/self-hosting.md) | Clone, configure `.env.local`, optional bundler, PM2 + nginx deployment |
 | [Contract Reference](docs/contracts.md) | Wallets, factories, `AuthorizeParams`, deployed addresses, security notes |
 | [Bundler API](docs/bundler-api.md) | `POST /api/send-userop` spec, sender validation, fallback behavior |
+| [BVCC Quantum Wallet](https://bvccwallet.blockventurechaincapital.com/docs/quantum) | The post-quantum USB hardware wallet: creating it, what the device signs, dApps, networks, contracts and gas (web) |
 
 ## Security Report
 
-Internal security & test report for the BVCC Agent Wallet, covering every generation from V1 to V5. V5 is the current one: five review rounds and a red-team exercise, run by the team with AI analysis tools, found seventeen issues before it was deployed. Thirteen were fixed and four are documented trust assumptions, so nothing is open in V5. It closes BVCC-03, the one risk V4 left open, by measuring what each agent batch takes out of the wallet. All 72 V5 contracts are source-verified on six networks. The V4 findings stay in the report, because V4 wallets still exist. Full files in [`audits/`](audits).
+Internal security & test report for the BVCC Agent Wallet, covering every generation from V1 to V5. V5 is the current one: five review rounds and a red-team exercise, run by the team with AI analysis tools, found seventeen issues before it was deployed. Thirteen were fixed and four are documented trust assumptions. One more, BVCC-31, was reported after deployment by an external audit firm during scoping: unused native value could stay in a Uniswap v4 contract. Validators V5.1 and V4.1 fix it on every network, so nothing is open in V5. It closes BVCC-03, the one risk V4 left open, by measuring what each agent batch takes out of the wallet. All 78 V5 contracts are source-verified on six networks. The V4 findings stay in the report, because V4 wallets still exist. Full files in [`audits/`](audits).
 
 | Report | PDF | View in browser |
 |---|---|---|
@@ -312,6 +331,11 @@ position manager); their addresses per network are recorded in
 - Fee: 0.15% per transaction
 - The agent pays its own gas (direct EOA, not AA)
 
+**BVCCQuantumAccount (type 2 — BVCC Quantum Wallet)**
+- Owned by the ML-DSA-65 key of a USB hardware wallet; every operation is approved on the device's screen
+- Fee: 0.15% per applicable transaction, sent automatically to the BVCC fee wallet
+- Created from `/quantum`; details in [BVCC Quantum Wallet (type 2)](#bvcc-quantum-wallet-type-2--usb-hardware)
+
 ### Creation flow
 
 1. **Step 1/4 — Network**: pick the deployment network
@@ -346,11 +370,75 @@ UserOps whose `sender` is a BVCC Wallet/Agent Wallet (`walletType()` ∈ {0,1} i
 already deployed, or an `initCode` pointing to one of our factories) — anti
 gas-drain. In fallback mode this does not apply because the user pays themselves.
 
+### BVCC Quantum Wallet (type 2 — USB hardware)
+
+An ERC-4337 account (`BVCCQuantumAccount`, BVCC Quantum Wallet 1.0, ERC-1167 clone) whose owner is the
+ML-DSA-65 key of the BVCC Quantum Wallet, a USB hardware signer reached over Web
+Serial (Chrome or Edge on a computer). The device shows every operation on its
+own screen and signs only after a physical approval; its key never leaves it.
+
+- **Where:** Ethereum, Arbitrum One, Base, BNB Chain and Polygon (once `script/Deploy.s.sol`
+  has run on the chain; the /quantum page says when it has not), Arbitrum Sepolia, and a
+  local Anvil fork of it (below). The device (firmware 1.1) refuses any other chain and any
+  account logic and factory it does not pin. The wallet address is the same on every chain.
+  Not audited.
+- **Entering / creating:** *Access → BVCC Quantum Wallet (USB)* (`/quantum`). The
+  wallet address derives from the device key alone. Creating it takes three
+  transactions from the connected wallet: `registerA` and `registerT` (the key
+  precomputation, ~14M gas, once per key and chain) and `createWallet` with the
+  binding the device signs.
+- **Operations:** ETH and ERC-20 sends, approvals/revocations and Uniswap swaps
+  (USDC ↔ WETH), decoded on the device, up to 4 calls and 8,192 bytes of callData.
+  Other calls (dApps) only with **BLIND SIGNING** turned on on the device
+  (Settings → Security): the device then shows the contract, function, ETH and
+  data hash, and the dashboard its usual risk analysis.
+- **dApps / WalletConnect:** `personal_sign` (sign-in)
+  and the two permits the device decodes (Permit2 `PermitSingle`, EIP-2612 `Permit`) are
+  signed on the device in the ERC-7739 format and checked with `isValidSignature`
+  before they are returned; any other typed data and `eth_sign` are refused. Liquidity positions,
+  agents and guardians are not offered for this type.
+- **Fee:** 0.15 %, the same logic as the agent wallet (`FEE_NUMERATOR = 1500`).
+- **Gas:** 3.9M verification gas (ML-DSA-65 on-chain), 165k preVerificationGas.
+  The prefund the EntryPoint reserves is about ten times a passkey wallet's.
+- **Bundler:** `/api/send-userop` checks every deployed sender's **code**, not only what
+  `walletType()` returns (security review 2026-12-09). The check depends on the type:
+  - type 0/1 V5: an exact clone of the logic its factory clones;
+  - type 0/1 V4: the V4 runtime, with only its per-wallet immutables different (`lib/walletCode.ts`);
+  - type 2: an exact clone of the BVCC Quantum Wallet 1.0 logic, at the address its factory
+    derives from its key.
+
+  A quantum operation must also carry enough `preVerificationGas` for its own calldata:
+  21,000 + calldata + 10,000. The app signs 165,000, which covers the largest operation the
+  device signs. its verification gas cap is 4.5M (2M for the others).
+- **Code:** `lib/quantum/` holds byte-identical copies of the device's web console
+  modules, pinned by `lib/quantum/SHA256SUMS`; `npm run build` refuses to build
+  if they changed (`npm run check:quantum`). See `lib/quantum/README.md`.
+
+**Local Anvil fork (development only).** Build or run with
+`NEXT_PUBLIC_BVCC_DEV_ANVIL=1` to list an *Anvil (Arbitrum Sepolia fork)* network
+on chain 31337 (and to let the CSP reach `127.0.0.1:8545`). Builds without the
+variable never show it.
+
+```bash
+# an archive RPC: the official one drops the fork block's state after about two hours
+anvil --fork-url https://arbitrum-sepolia.gateway.tenderly.co --chain-id 31337
+# BVCC_Quantum_Wallet_Account: the 1.0 key factory, verifier, logic and factory (skips what the fork already has)
+BVCC_ADMIN=0xa3e06b6443d911915bb4ed157832d43c25d6617d forge script script/Deploy.s.sol:Deploy \
+  --rpc-url http://127.0.0.1:8545 --unlocked --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 --broadcast
+NEXT_PUBLIC_BVCC_DEV_ANVIL=1 npm run dev
+```
+
+The fork has no block explorer (history and explorer links do not work there).
+The public Anvil test accounts carry EIP-7702 delegations on Arbitrum Sepolia, so
+on the fork the EntryPoint refuses `handleOps` from them (`Reentrancy()`): use a
+fresh key for `BUNDLER_PRIVATE_KEY` or for the wallet that relays.
+
 ### On-chain type detection
 
 `useWalletType()` — calls `walletType()` on the contract via viem `readContract`.
 It never uses localStorage as the source of truth for the type.
-The sidebar shows "Agents" only when `walletType === 1`.
+The sidebar shows "Agents" only when `walletType === 1`, and hides liquidity
+positions when `walletType === 2` (BVCC Quantum Wallet).
 
 ---
 
@@ -399,6 +487,7 @@ lib/
 | `bvcc_guardians` | `[addr1, addr2, addr3]` |
 | `bvcc_address_book` | array of contacts |
 | `bvcc_active_chain` | chainId of the selected network |
+| `bvcc_quantum_wallet` | active BVCC Quantum Wallet: `{wallet, keyHash, fingerprint, factory, implementation}` (public data only) |
 
 ---
 

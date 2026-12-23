@@ -1,5 +1,6 @@
 import { createConfig } from 'wagmi'
-import { arbitrumSepolia, base, arbitrum, mainnet, bsc, polygon } from 'wagmi/chains'
+import { arbitrumSepolia, base, arbitrum, mainnet, bsc, polygon, anvil } from 'wagmi/chains'
+import type { Chain } from 'viem'
 import { injected, walletConnect } from 'wagmi/connectors'
 import { NETWORKS } from './networks'
 import { rpcTransport } from './rpc'
@@ -29,20 +30,19 @@ function transportOf(chainId: number) {
   return rpcTransport(n)
 }
 
+// The local Anvil fork (lib/networks.ts) only exists in builds made with
+// NEXT_PUBLIC_BVCC_DEV_ANVIL=1, so the connected wallet can relay and pay there too.
+const CHAINS: readonly [Chain, ...Chain[]] = process.env.NEXT_PUBLIC_BVCC_DEV_ANVIL === '1'
+  ? [arbitrumSepolia, base, arbitrum, mainnet, bsc, polygon, anvil]
+  : [arbitrumSepolia, base, arbitrum, mainnet, bsc, polygon]
+
 export const config = createConfig({
-  chains: [arbitrumSepolia, base, arbitrum, mainnet, bsc, polygon],
+  chains: CHAINS,
   connectors: [
     injected(),
     // 'silent' evita que el Core interno del connector emita console.error
     // por errores benignos del relay (igual que en lib/wcWallet.ts)
     walletConnect({ projectId, showQrModal: false, logger: 'silent' }),
   ],
-  transports: {
-    [arbitrumSepolia.id]: transportOf(arbitrumSepolia.id),
-    [base.id]: transportOf(base.id),
-    [arbitrum.id]: transportOf(arbitrum.id),
-    [mainnet.id]: transportOf(mainnet.id),
-    [bsc.id]: transportOf(bsc.id),
-    [polygon.id]: transportOf(polygon.id),
-  },
+  transports: Object.fromEntries(CHAINS.map((c) => [c.id, transportOf(c.id)])),
 })

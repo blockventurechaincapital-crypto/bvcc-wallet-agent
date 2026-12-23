@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useI18n } from '@/lib/i18n/I18nContext'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 
@@ -38,6 +39,10 @@ const CATALOGS = [
   { name: 'TensorBlock', url: 'https://www.tensorblock.co/mcp/servers/github-blockventurechaincapital-crypto-bvcc-agent-mcp-5e72b45a' },
 ]
 
+/** How long each hero slide stays: [BVCC Agent Wallet, BVCC Quantum Wallet]. The Quantum slide's
+ *  four boards (two of each model) share its time, 2.5 s each (see .hero-board). */
+const HERO_SLIDE_MS = [3000, 10000] as const
+
 export default function MarketingLanding({
   onCreate,
   onAccess,
@@ -49,6 +54,23 @@ export default function MarketingLanding({
 }: MarketingLandingProps) {
   const { t } = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
+
+  // Hero: BVCC Agent Wallet (3 s) and BVCC Quantum Wallet (10 s) take turns (HERO_SLIDE_MS). The rotation stops
+  // while the pointer or the keyboard focus is in the hero, for good once the visitor picks
+  // one, and never starts with "reduce motion".
+  const [heroSlide, setHeroSlide] = useState(0)
+  const [heroHold, setHeroHold] = useState(false)
+  const [heroPicked, setHeroPicked] = useState(false)
+  useEffect(() => {
+    if (heroHold || heroPicked) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const id = window.setTimeout(() => setHeroSlide((n) => (n + 1) % 2), HERO_SLIDE_MS[heroSlide])
+    return () => window.clearTimeout(id)
+  }, [heroSlide, heroHold, heroPicked])
+  const pickHeroSlide = (n: number) => {
+    setHeroPicked(true)
+    setHeroSlide(n)
+  }
 
   useEffect(() => {
     const els = rootRef.current?.querySelectorAll('[data-reveal]')
@@ -109,6 +131,29 @@ export default function MarketingLanding({
     [t('marketing.agentFeature4Title'), t('marketing.agentFeature4Body')],
   ]
 
+  const QUANTUM_FEATURES = [
+    [t('marketing.quantumFeature1Title'), t('marketing.quantumFeature1Body')],
+    [t('marketing.quantumFeature2Title'), t('marketing.quantumFeature2Body')],
+    [t('marketing.quantumFeature3Title'), t('marketing.quantumFeature3Body')],
+    [t('marketing.quantumFeature4Title'), t('marketing.quantumFeature4Body')],
+  ]
+
+  // Two of each supported board: the ESP32-2432S028 (2.8") and the ESP32-S3 (3.5"), alternating.
+  const QUANTUM_BOARDS: [string, number, number][] = [
+    ['/quantum-device/board-logo.webp', 1100, 558],
+    ['/quantum-device/s3-logo.webp', 1100, 721],
+    ['/quantum-device/board-approve.webp', 1100, 646],
+    ['/quantum-device/s3-device-ready.webp', 1100, 724],
+  ]
+
+  // Real photos of the ESP32-S3 3.5" board (the 2.8" board's photos are in /docs/quantum).
+  const QUANTUM_SHOTS = [
+    ['/quantum-device/s3-photo-splash.webp', t('marketing.qShotS3Splash')],
+    ['/quantum-device/s3-photo-pin.webp', t('marketing.qShotS3Pin')],
+    ['/quantum-device/s3-photo-ready.webp', t('marketing.qShotS3Ready')],
+    ['/quantum-device/s3-photo-security.webp', t('marketing.qShotS3Security')],
+  ]
+
   const CONNECT_POINTS = [
     [t('marketing.connectPoint1Title'), t('marketing.connectPoint1Body')],
     [t('marketing.connectPoint2Title'), t('marketing.connectPoint2Body')],
@@ -130,6 +175,7 @@ export default function MarketingLanding({
     [t('marketing.faqQ5'), t('marketing.faqA5')],
     [t('marketing.faqQ6'), t('marketing.faqA6')],
     [t('marketing.faqQ7'), t('marketing.faqA7')],
+    [t('marketing.faqQ8'), t('marketing.faqA8')],
   ]
 
   return (
@@ -148,6 +194,7 @@ export default function MarketingLanding({
               Networks and About moved to an Explore column in the footer. */}
           <nav className="nav-links">
             <a href="#agentes">{t('marketing.navAgents')}</a>
+            <a href="#quantum">{t('marketing.navQuantum')}</a>
             <a href="#connect">{t('marketing.navConnect')}</a>
             <a href="#faq">{t('marketing.navFaq')}</a>
             <a href="/docs">Docs</a>
@@ -186,79 +233,170 @@ export default function MarketingLanding({
       <section className="hero" id="top">
         <div className="hero-glow" aria-hidden />
         <div className="hero-grid-tex" aria-hidden />
-        <div className="hero-grid">
-          <div className="hero-copy">
-            <p className="eyebrow load" style={{ animationDelay: '.05s' }}>
-              <span className="eyebrow-dot" /> {t('marketing.eyebrow')}
-            </p>
-            <h1 className="display">
-              <span className="load" style={{ animationDelay: '.12s' }}>{t('marketing.heroLine1')}</span>
-              <span className="load" style={{ animationDelay: '.20s' }}>{t('marketing.heroLine2')}</span>
-              <span className="load" style={{ animationDelay: '.28s' }}>
-                {t('marketing.heroLine3Part1')} <span className="gold-text">{t('marketing.heroLine3Gold')}</span>{t('marketing.heroLine3Part2')}
-              </span>
-            </h1>
-            <p className="lede load" style={{ animationDelay: '.40s' }}>
-              {t('marketing.lede')}
-            </p>
-            <div className="hero-actions load" style={{ animationDelay: '.50s' }}>
-              <button className="btn-gold lg" onClick={onCreate} disabled={loading}>
-                {loading ? t('marketing.waitingBiometrics') : t('marketing.heroCreateBtn')}
-                <span className="btn-arrow">→</span>
-              </button>
-              <button className="btn-quiet lg" onClick={onAccess}>
-                {t('marketing.heroIHaveOne')}
-              </button>
+        <div
+          className={'hero-grid' + (heroSlide === 1 ? ' is-quantum' : '')}
+          onMouseEnter={() => setHeroHold(true)}
+          onMouseLeave={() => setHeroHold(false)}
+          onFocus={() => setHeroHold(true)}
+          onBlur={() => setHeroHold(false)}
+          onTouchStart={() => setHeroPicked(true)}
+        >
+          {/* Keyed by slide: each change mounts the copy again and replays its entrance. */}
+          <div className="hero-copy" key={'copy' + heroSlide} aria-live={heroPicked ? 'polite' : 'off'}>
+            <div className="hero-tabs load" role="group" aria-label={t('marketing.heroTabsLabel')} style={{ animationDelay: '0s' }}>
+              {[t('marketing.heroTabAgent'), t('marketing.heroTabQuantum')].map((label, n) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={'hero-tab' + (heroSlide === n ? ' is-on' : '')}
+                  aria-pressed={heroSlide === n}
+                  onClick={() => pickHeroSlide(n)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            <p className="recover-line load" style={{ animationDelay: '.58s' }}>
-              {t('marketing.recoverLine')}{' '}
-              <button className="underline-btn" onClick={onRecover}>
-                {t('marketing.recoverCta')}
-              </button>
-            </p>
-            <p
-              className="load"
-              style={{
-                animationDelay: '.62s',
-                color: 'var(--dim)',
-                fontSize: '12px',
-                lineHeight: 1.5,
-                maxWidth: '440px',
-                marginTop: '14px',
-              }}
-            >
-              {t('marketing.heroRiskNotice')}
-            </p>
+            {heroSlide === 0 ? (
+              <>
+              <p className="eyebrow load" style={{ animationDelay: '.05s' }}>
+                <span className="eyebrow-dot" /> {t('marketing.eyebrow')}
+              </p>
+              <h1 className="display">
+                <span className="load" style={{ animationDelay: '.12s' }}>{t('marketing.heroLine1')}</span>
+                <span className="load" style={{ animationDelay: '.20s' }}>{t('marketing.heroLine2')}</span>
+                <span className="load" style={{ animationDelay: '.28s' }}>
+                  {t('marketing.heroLine3Part1')} <span className="gold-text">{t('marketing.heroLine3Gold')}</span>{t('marketing.heroLine3Part2')}
+                </span>
+              </h1>
+              <p className="lede load" style={{ animationDelay: '.40s' }}>
+                {t('marketing.lede')}
+              </p>
+              <div className="hero-actions load" style={{ animationDelay: '.50s' }}>
+                <button className="btn-gold lg" onClick={onCreate} disabled={loading}>
+                  {loading ? t('marketing.waitingBiometrics') : t('marketing.heroCreateBtn')}
+                  <span className="btn-arrow">→</span>
+                </button>
+                <button className="btn-quiet lg" onClick={onAccess}>
+                  {t('marketing.heroIHaveOne')}
+                </button>
+              </div>
+              <p className="recover-line load" style={{ animationDelay: '.58s' }}>
+                {t('marketing.recoverLine')}{' '}
+                <button className="underline-btn" onClick={onRecover}>
+                  {t('marketing.recoverCta')}
+                </button>
+              </p>
+              <p
+                className="load"
+                style={{
+                  animationDelay: '.62s',
+                  color: 'var(--dim)',
+                  fontSize: '12px',
+                  lineHeight: 1.5,
+                  maxWidth: '440px',
+                  marginTop: '14px',
+                }}
+              >
+                {t('marketing.heroRiskNotice')}
+              </p>
+              </>
+            ) : (
+              <>
+              <p className="eyebrow load" style={{ animationDelay: '.05s' }}>
+                <span className="eyebrow-dot" /> {t('marketing.qEyebrow')}
+              </p>
+              <h1 className="display">
+                <span className="load" style={{ animationDelay: '.12s' }}>{t('marketing.qHeroLine1')}</span>
+                <span className="load" style={{ animationDelay: '.28s' }}>
+                  <span className="gold-text">{t('marketing.qHeroGold')}</span>
+                </span>
+              </h1>
+              <p className="lede load" style={{ animationDelay: '.40s' }}>
+                {t('marketing.qLede')}
+              </p>
+              <div className="hero-actions load" style={{ animationDelay: '.50s' }}>
+                <a className="btn-gold lg" href="/quantum" style={{ textDecoration: 'none' }}>
+                  {t('marketing.qHeroOpenBtn')}
+                  <span className="btn-arrow">→</span>
+                </a>
+                <Link className="btn-quiet lg" href="/docs/quantum" style={{ textDecoration: 'none' }}>
+                  {t('marketing.qHeroDocsBtn')}
+                </Link>
+              </div>
+              <p
+                className="load"
+                style={{
+                  animationDelay: '.62s',
+                  color: 'var(--dim)',
+                  fontSize: '12px',
+                  lineHeight: 1.5,
+                  maxWidth: '440px',
+                  marginTop: '14px',
+                }}
+              >
+                {t('marketing.qHeroNotice')}
+              </p>
+              </>
+            )}
           </div>
 
-          {/* Account card — premium instrument */}
-          <aside className="hero-aside load" style={{ animationDelay: '.34s' }}>
-            <div className="card-glow" aria-hidden />
-            <div className="acct">
-              <div className="acct-top">
-                <img className="acct-logo" src="/bvcc_wallet.png" alt="BVCC Wallet" width={56} height={56} />
-                <span className="acct-chip">{t('marketing.cardChip')}</span>
-              </div>
-              <p className="acct-kicker">{t('marketing.cardKicker')}</p>
-              <div className="perm-budget">
-                <div className="perm-budget-head">
-                  <span>{t('marketing.cardBudgetLabel')}</span>
-                  <span className="mono">1.2 / 5 ETH</span>
+          {/* Card: the agent wallet's permissions, or the quantum wallet's device */}
+          {heroSlide === 0 ? (
+            <div key="aside0" style={{ display: 'contents' }}>
+            <aside className="hero-aside load" style={{ animationDelay: '.34s' }}>
+              <div className="card-glow" aria-hidden />
+              <div className="acct">
+                <div className="acct-top">
+                  <img className="acct-logo" src="/bvcc_wallet.png" alt="BVCC Wallet" width={56} height={56} />
+                  <span className="acct-chip">{t('marketing.cardChip')}</span>
                 </div>
-                <div className="perm-bar"><span style={{ width: '24%' }} /></div>
+                <p className="acct-kicker">{t('marketing.cardKicker')}</p>
+                <div className="perm-budget">
+                  <div className="perm-budget-head">
+                    <span>{t('marketing.cardBudgetLabel')}</span>
+                    <span className="mono">1.2 / 5 ETH</span>
+                  </div>
+                  <div className="perm-bar"><span style={{ width: '24%' }} /></div>
+                </div>
+                <div className="acct-rule" />
+                <dl className="acct-rows">
+                  <div><dt>{t('marketing.cardRecipients')}</dt><dd>{t('marketing.cardRecipientsValue')}</dd></div>
+                  <div><dt>{t('marketing.cardRenewal')}</dt><dd className="mono">{t('marketing.cardRenewalValue')}</dd></div>
+                  <div><dt>{t('marketing.cardStatus')}</dt><dd className="perm-live">{t('marketing.cardStatusValue')}</dd></div>
+                </dl>
+                <div className="acct-seal">
+                  <span className="seal-ring"><span className="seal-glyph">⌖</span></span>
+                  <span className="seal-text" style={{ whiteSpace: 'pre-line' }}>{t('marketing.cardSealText')}</span>
+                </div>
               </div>
-              <div className="acct-rule" />
-              <dl className="acct-rows">
-                <div><dt>{t('marketing.cardRecipients')}</dt><dd>{t('marketing.cardRecipientsValue')}</dd></div>
-                <div><dt>{t('marketing.cardRenewal')}</dt><dd className="mono">{t('marketing.cardRenewalValue')}</dd></div>
-                <div><dt>{t('marketing.cardStatus')}</dt><dd className="perm-live">{t('marketing.cardStatusValue')}</dd></div>
-              </dl>
-              <div className="acct-seal">
-                <span className="seal-ring"><span className="seal-glyph">⌖</span></span>
-                <span className="seal-text" style={{ whiteSpace: 'pre-line' }}>{t('marketing.cardSealText')}</span>
-              </div>
+            </aside>
             </div>
-          </aside>
+          ) : (
+            <div key="aside1" style={{ display: 'contents' }}>
+            <aside className="hero-aside hero-aside-banner load" style={{ animationDelay: '.34s' }}>
+              <div className="card-glow" aria-hidden />
+              {/* The four boards take turns within one hero slide (CSS only, a quarter each);
+                  with "reduce motion", only the first. */}
+              <div className="hero-boards" role="img" aria-label={t('marketing.qBoardsAlt')}>
+                {QUANTUM_BOARDS.map(([src, w, h], i) => (
+                  <Image
+                    key={src}
+                    className="hero-board"
+                    src={src}
+                    alt=""
+                    width={w}
+                    height={h}
+                    sizes="(max-width: 1000px) 90vw, 520px"
+                    style={{
+                      animationDuration: `${HERO_SLIDE_MS[1] / 1000}s`,
+                      animationDelay: `${(i * HERO_SLIDE_MS[1]) / (1000 * QUANTUM_BOARDS.length)}s`,
+                    }}
+                  />
+                ))}
+              </div>
+            </aside>
+            </div>
+          )}
         </div>
       </section>
 
@@ -300,6 +438,54 @@ export default function MarketingLanding({
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      {/* ── BVCC Quantum Wallet (post-quantum, USB hardware) ── */}
+      <section className="agents" id="quantum">
+        <div className="agents-grid">
+          <div className="agents-copy" data-reveal>
+            <p className="section-index">{t('marketing.sectionQuantum')}</p>
+            <h2 className="h2">
+              {t('marketing.quantumH2Part1')} <span className="gold-text">{t('marketing.quantumH2Gold')}</span> {t('marketing.quantumH2Part2')}
+            </h2>
+            <p className="agents-lede">
+              {t('marketing.quantumLede')}
+            </p>
+            <p className="agents-lede">
+              {t('marketing.quantumDiy')}
+            </p>
+            <a className="btn-gold" href="/quantum" style={{ textDecoration: 'none', display: 'inline-flex' }}>
+              {t('marketing.quantumCta')} <span className="btn-arrow">→</span>
+            </a>
+            <p style={{ color: 'var(--dim)', fontSize: '12px', lineHeight: 1.5, maxWidth: '440px', marginTop: '14px' }}>
+              {t('marketing.quantumStatus')}
+            </p>
+          </div>
+          <ul className="agents-list" data-reveal>
+            {QUANTUM_FEATURES.map(([title, desc]) => (
+              <li key={title}>
+                <span className="agent-tick">✦</span>
+                <div>
+                  <h4>{title}</h4>
+                  <p>{desc}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {/* The real device (photos cropped; screens untouched) */}
+        <p className="quantum-shots-label" data-reveal>
+          <span className="eyebrow-dot" aria-hidden />
+          {t('marketing.qShotsLabel')}
+        </p>
+        <div className="quantum-shots" data-reveal>
+          {QUANTUM_SHOTS.map(([src, caption]) => (
+            <figure key={src}>
+              <Image src={src} alt={caption} width={960} height={720} sizes="(max-width: 900px) 45vw, 280px" />
+              <figcaption>{caption}</figcaption>
+            </figure>
+          ))}
         </div>
       </section>
 
@@ -486,6 +672,13 @@ export default function MarketingLanding({
               <span className="fee-pct gold-text">0.15%</span>
               <span className="fee-label">
                 <strong>Agent Wallet</strong>
+                <span>{t('marketing.feePerTx')}</span>
+              </span>
+            </div>
+            <div className="fee-row">
+              <span className="fee-pct gold-text">0.15%</span>
+              <span className="fee-label">
+                <strong>Quantum Wallet</strong>
                 <span>{t('marketing.feePerTx')}</span>
               </span>
             </div>
@@ -745,6 +938,30 @@ const styles = `
 }
 .bvcc-mk .acct:hover { transform:translateY(-5px); }
 .bvcc-mk .acct-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+.bvcc-mk .hero-tabs { display:inline-flex; gap:4px; padding:4px; margin:0 0 22px; border:1px solid var(--line-hi); border-radius:999px; background:rgba(255,255,255,.02); }
+.bvcc-mk .hero-tab { font-family:var(--font-plex-mono),monospace; font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); background:transparent; border:0; border-radius:999px; padding:7px 13px; cursor:pointer; transition:color .2s, background .2s; }
+.bvcc-mk .hero-tab:hover { color:var(--text); }
+.bvcc-mk .hero-tab.is-on { color:#0a0a0a; background:var(--grad-gold); }
+.bvcc-mk .hero-tab:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.bvcc-mk .hero-grid.is-quantum { grid-template-columns:1.25fr 1fr; gap:44px; }
+.bvcc-mk .hero-boards { position:relative; width:100%; aspect-ratio:1100/646; }
+.bvcc-mk .hero-board { position:absolute; inset:0; margin:auto; width:100%; height:100%; object-fit:contain; opacity:0;
+  filter:drop-shadow(0 34px 40px rgba(0,0,0,.65)); animation:mkBoard 10s var(--ease) infinite; }
+@keyframes mkBoard {
+  0% { opacity:0; transform:translateY(10px) scale(.97); }
+  4.5% { opacity:1; transform:none; }
+  22.5% { opacity:1; transform:translateY(-4px); }
+  27% { opacity:0; transform:translateY(-10px) scale(.99); }
+  100% { opacity:0; transform:translateY(-10px) scale(.99); }
+}
+@media (prefers-reduced-motion:reduce){ .bvcc-mk .hero-board { animation:none; } .bvcc-mk .hero-board:first-child { opacity:1; } }
+.bvcc-mk .quantum-shots-label { display:flex; align-items:center; gap:10px; margin:56px 0 16px; font-family:var(--font-plex-mono),monospace;
+  font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+.bvcc-mk .quantum-shots { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+.bvcc-mk .quantum-shots figure { margin:0; }
+.bvcc-mk .quantum-shots img { display:block; width:100%; height:auto; border-radius:12px; border:1px solid var(--line-hi); }
+.bvcc-mk .quantum-shots figcaption { margin-top:9px; font-size:12.5px; line-height:1.5; color:var(--dim); }
+@media (max-width:900px){ .bvcc-mk .quantum-shots { grid-template-columns:repeat(2,1fr); } .bvcc-mk .quantum-shots-label { margin-top:40px; } }
 .bvcc-mk .acct-logo { width:120px; height:120px; border-radius:13px; border:1px solid var(--line-hi); background:#000; object-fit:cover; }
 .bvcc-mk .acct-chip { font-family:var(--font-plex-mono),monospace; font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--gold); padding:6px 11px; border:1px solid var(--line-hi); border-radius:999px; background:var(--gold-dim); }
 .bvcc-mk .acct-kicker { font-family:var(--font-plex-mono),monospace; font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:0 0 6px; }
@@ -930,6 +1147,7 @@ const styles = `
 /* ── responsive ── */
 @media (max-width:1000px){
   .bvcc-mk .hero-grid{ grid-template-columns:1fr; gap:48px; }
+  .bvcc-mk .hero-grid.is-quantum{ grid-template-columns:1fr; gap:40px; }
   .bvcc-mk .hero-aside{ justify-content:flex-start; }
   .bvcc-mk .sec-inner,.bvcc-mk .agents-grid,.bvcc-mk .oss-grid,.bvcc-mk .connect-grid{ grid-template-columns:1fr; gap:40px; }
   .bvcc-mk .how-grid{ grid-template-columns:1fr 1fr; gap:36px 0; }

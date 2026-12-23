@@ -1,5 +1,34 @@
 import type { Chain } from 'viem'
-import { arbitrumSepolia, base, arbitrum, mainnet, bsc, polygon } from 'viem/chains'
+import { arbitrumSepolia, base, arbitrum, mainnet, bsc, polygon, anvil } from 'viem/chains'
+
+/**
+ * BVCC Quantum Wallet 1.0 contracts: ERC-4337 accounts owned by the ML-DSA-65 key of the USB
+ * hardware wallet (lib/quantum). The account charges the V5 protocol fee (0.15 %) and answers
+ * ERC-1271 / ERC-7739, so dApps can check messages and permits the device signs.
+ */
+export type QuantumContracts = {
+  /** Account version, major x 10 + minor (as the device and lib/quantum/eth.js count it): 10 is v1.0. */
+  version: 10
+  /** SKALE MLDSAKeyFactory: registerA / registerT store a key's precomputation (permissionless). */
+  keyFactory: `0x${string}`
+  /** BVCCMLDSA65SignerVerifier (ERC-7913) the account logic verifies with. */
+  signerVerifier: `0x${string}`
+  /** Account logic (BVCCQuantumAccount) every wallet is a clone of. */
+  implementation: `0x${string}`
+  /** Its factory. Wallet address = clone(factory, implementation, keccak256(publicKey)). */
+  factory: `0x${string}`
+}
+
+/** The same CREATE2 addresses on every chain (BVCC_Quantum_Wallet_Account, script/Deploy.s.sol,
+ *  the BVCC V5 factory admin as owner). Check that code exists before use: a chain has them only
+ *  once they are deployed there. */
+const QUANTUM_V1: QuantumContracts = {
+  version: 10,
+  keyFactory: '0xCaED55D314A5E9B52a6Bf26b11374D31a16feB1D',
+  signerVerifier: '0x50C47499b075eaB1998FF7F0cFa1dF51940D1900',
+  implementation: '0x8F33388673ac70561F22981E9B981cf890bE6Ceb',
+  factory: '0x6c8DC03e110423a7F9e3379c693E8184a076493F',
+}
 
 export type NetworkConfig = {
   chainId: number
@@ -32,6 +61,10 @@ export type NetworkConfig = {
     walletVersion: 4 | 5
     entryPoint: `0x${string}`
   }
+  /** BVCC Quantum Wallet contracts for new wallets. Null where the hardware wallet cannot sign. */
+  quantum: QuantumContracts | null
+  /** Every quantum generation the app recognizes and signs for, the current one first. */
+  quantumGenerations: QuantumContracts[]
   tokens: {
     usdc: `0x${string}` | null
     usdcDecimals: number   // USDC suele ser 6, pero en BNB Chain (Binance-Peg) es 18
@@ -71,6 +104,8 @@ export const NETWORKS: NetworkConfig[] = [
       walletVersion: 5,
       entryPoint: ENTRYPOINT,
     },
+    quantum: QUANTUM_V1,
+    quantumGenerations: [QUANTUM_V1],
     tokens: {
       usdc: '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d',
       usdcDecimals: 6,
@@ -105,6 +140,8 @@ export const NETWORKS: NetworkConfig[] = [
       walletVersion: 5,
       entryPoint: ENTRYPOINT,
     },
+    quantum: QUANTUM_V1,
+    quantumGenerations: [QUANTUM_V1],
     tokens: {
       usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
       usdcDecimals: 6,
@@ -139,6 +176,8 @@ export const NETWORKS: NetworkConfig[] = [
       walletVersion: 5,
       entryPoint: ENTRYPOINT,
     },
+    quantum: QUANTUM_V1,
+    quantumGenerations: [QUANTUM_V1],
     tokens: {
       usdc: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
       usdcDecimals: 6,
@@ -172,6 +211,8 @@ export const NETWORKS: NetworkConfig[] = [
       walletVersion: 5,
       entryPoint: ENTRYPOINT,
     },
+    quantum: QUANTUM_V1,
+    quantumGenerations: [QUANTUM_V1],
     tokens: {
       usdc: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
       usdcDecimals: 6,
@@ -205,6 +246,8 @@ export const NETWORKS: NetworkConfig[] = [
       walletVersion: 5,
       entryPoint: ENTRYPOINT,
     },
+    quantum: QUANTUM_V1,
+    quantumGenerations: [QUANTUM_V1],
     tokens: {
       usdc: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', // Binance-Peg USDC (18 decimales)
       usdcDecimals: 18,
@@ -239,6 +282,8 @@ export const NETWORKS: NetworkConfig[] = [
       walletVersion: 5,
       entryPoint: ENTRYPOINT,
     },
+    quantum: QUANTUM_V1,
+    quantumGenerations: [QUANTUM_V1],
     tokens: {
       usdc: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359', // USDC nativo (Circle)
       usdcDecimals: 6,
@@ -253,6 +298,29 @@ export const NETWORKS: NetworkConfig[] = [
     viemChain: polygon,
   },
 ]
+
+/**
+ * Local development only: an Anvil fork of Arbitrum Sepolia on chain 31337, to test the
+ * BVCC Quantum Wallet end to end (the device signs for 31337 too). Listed only when the build
+ * sets NEXT_PUBLIC_BVCC_DEV_ANVIL=1 — Next inlines that at build time, so a build without it
+ * never shows this network nor lets the CSP reach 127.0.0.1. Start the fork with
+ *   anvil --fork-url https://sepolia-rollup.arbitrum.io/rpc --chain-id 31337
+ * It keeps Arbitrum Sepolia's contracts and tokens, so every address is the same. It has no
+ * block explorer: explorer links and the explorer-backed history do not work on it.
+ */
+if (process.env.NEXT_PUBLIC_BVCC_DEV_ANVIL === '1') {
+  const sepolia = NETWORKS[0]
+  NETWORKS.push({
+    ...sepolia,
+    chainId: 31337,
+    name: 'Anvil (Arbitrum Sepolia fork)',
+    shortName: 'Anvil',
+    color: '#F2A93B',
+    rpcUrls: ['http://127.0.0.1:8545'],
+    blockExplorer: { url: '', name: 'Anvil', apiUrl: '', apiChainId: '31337' },
+    viemChain: anvil,
+  })
+}
 
 export const NETWORKS_BY_CHAIN_ID: Record<number, NetworkConfig> = Object.fromEntries(
   NETWORKS.map(n => [n.chainId, n])

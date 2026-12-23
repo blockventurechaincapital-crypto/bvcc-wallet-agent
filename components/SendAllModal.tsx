@@ -4,8 +4,7 @@ import { createPublicClient, encodeAbiParameters, encodeFunctionData, formatUnit
 import { BVCC_WALLET_ABI } from '@/lib/abis'
 import { BATCH_MODE, ENTRYPOINT_ADDRESS } from '@/lib/entrypoint'
 import {
-  executeWithFaceId, type ExecCall,
-  USEROP_VERIFICATION_GAS, USEROP_PREVERIFICATION_GAS,
+  executeWithFaceId, type ExecCall, userOpTotalGas,
 } from '@/lib/executeUserOp'
 import { useWalletAddress } from '@/lib/useWalletAddress'
 import { useNetwork } from '@/lib/NetworkContext'
@@ -145,7 +144,7 @@ export default function SendAllModal({ onClose }: { onClose: () => void }) {
       const { maxFeePerGas } = await suggestGasFees(client, network.chainId)
       // The EntryPoint takes the prefund from the wallet before running the batch, so the
       // native send must leave it there. 1.5x covers fees moving before the signature.
-      reserve = ((USEROP_VERIFICATION_GAS + callGas + USEROP_PREVERIFICATION_GAS) * maxFeePerGas * 3n) / 2n
+      reserve = (userOpTotalGas(walletAddress, callGas) * maxFeePerGas * 3n) / 2n
       if (native) nativeAmount = native.balance > reserve ? native.balance - reserve : 0n
     } catch (e) {
       setError(failureSummary(e)); setPhase('select'); return

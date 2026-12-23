@@ -10,6 +10,7 @@ export type DocSlug =
   | 'contracts'
   | 'bundler-api'
   | 'recovery'
+  | 'quantum'
   | 'migrate'
 
 export interface Localized {
@@ -63,6 +64,15 @@ export const DOC_NAV: DocNavGroup[] = [
         blurb: {
           en: 'Move the wallet to a new passkey with two guardians — step by step, network by network.',
           es: 'Pasa la wallet a una passkey nueva con dos guardianes — paso a paso, red a red.',
+        },
+      },
+      {
+        slug: 'quantum',
+        href: '/docs/quantum',
+        label: { en: 'BVCC Quantum Wallet', es: 'BVCC Quantum Wallet' },
+        blurb: {
+          en: 'The post-quantum wallet: an ML-DSA-65 key on a USB device owns the account. Create it, what the device signs, dApps, gas.',
+          es: 'La cartera poscuántica: una clave ML-DSA-65 en un dispositivo USB es la dueña de la cuenta. Crearla, qué firma el dispositivo, dApps, gas.',
         },
       },
       {

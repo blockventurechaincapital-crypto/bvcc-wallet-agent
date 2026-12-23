@@ -1,16 +1,18 @@
 // Fee BVCC — fuente única de verdad en el frontend.
 // Debe seguir a BVCCWallet.sol: FEE_DENOMINATOR = 1_000_000,
 // _feeNumerator() = 500 (standard) / 1500 (agent, BVCCAgentWallet.sol).
+// BVCC Quantum Wallet (walletType 2, BVCCQuantumAccount): FEE_NUMERATOR = 1500, la misma
+// lógica de fee que la agent wallet V5.
 
 export const FEE_DENOMINATOR = 1_000_000n
 export const FEE_NUMERATOR_STANDARD = 500n // 0.05%
 export const FEE_NUMERATOR_AGENT = 1500n // 0.15%
 
-export type WalletTypeValue = 0 | 1 | null
+export type WalletTypeValue = 0 | 1 | 2 | null
 
 /** Numerador de fee del wallet activo. Ante duda (null) asume el mayor, para no prometer de menos. */
 export function feeNumerator(walletType: WalletTypeValue): bigint {
-  return walletType === 1 ? FEE_NUMERATOR_AGENT : FEE_NUMERATOR_STANDARD
+  return walletType === 1 || walletType === 2 ? FEE_NUMERATOR_AGENT : FEE_NUMERATOR_STANDARD
 }
 
 /** '0.05' | '0.15' — para mostrar en la UI. */

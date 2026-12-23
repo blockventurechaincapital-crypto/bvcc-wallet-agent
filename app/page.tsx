@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useState } from 'react'
+import Image from 'next/image'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { isAddress, createPublicClient, formatEther, type Address } from 'viem'
 import {
@@ -9,6 +10,7 @@ import {
   useWriteContract,
   useWaitForTransactionReceipt,
   useSendTransaction,
+  useConnectionEffect,
 } from 'wagmi'
 import { QRCodeSVG } from 'qrcode.react'
 import {
@@ -30,6 +32,7 @@ import DisclaimerModal from '@/components/DisclaimerModal'
 import { useI18n } from '@/lib/i18n/I18nContext'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { rpcTransport } from '@/lib/rpc'
+import { QUANTUM_ACCOUNT_ABI, QUANTUM_WALLET_TYPE } from '@/lib/quantum/contracts'
 
 type Step = 'landing' | 'access' | 'network' | 'walletType' | 'guardians' | 'confirm'
 
@@ -73,6 +76,16 @@ const C = {
   warn: '#e6b800',
 }
 
+// Browser-only values read with useSyncExternalStore: the static prerender and the first client render
+// both see the server value, then React re-renders with the browser's, without a hydration mismatch.
+const subscribeStorage = (onChange: () => void) => {
+  window.addEventListener('storage', onChange)
+  return () => window.removeEventListener('storage', onChange)
+}
+const subscribeNever = () => () => {}
+const linksToAccess = () => new URLSearchParams(window.location.search).get('step') === 'access'
+const onServer = () => false
+
 function shortAddr(addr: string) {
   return addr.length >= 10 ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : addr
 }
@@ -81,18 +94,41 @@ export default function Home() {
   const router = useRouter()
   const { t } = useI18n()
   const { network, setNetworkByChainId } = useNetwork()
-  const [walletExists, setWalletExists] = useState(false)
+  const walletExists = useSyncExternalStore(subscribeStorage, hasCredential, onServer)
   const [step, setStep] = useState<Step>('landing')
-
   // Deep link used by the outdated-wallet banner: land on the access screen instead of
   // the marketing page, so "create a V4 wallet" does not bounce the user to the front door.
   // Read from the browser rather than useSearchParams, which would force this page behind
-  // a Suspense boundary and break the static prerender.
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('step') === 'access') setStep('access')
+  // a Suspense boundary and break the static prerender. Applied once, while rendering.
+  const accessLink = useSyncExternalStore(subscribeNever, linksToAccess, onServer)
+  const [accessLinkApplied, setAccessLinkApplied] = useState(false)
+  if (accessLink && !accessLinkApplied) {
+    setAccessLinkApplied(true)
+    setStep('access')
+  }
 
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [regData, setRegData] = useState<RegistrationData | null>(null)
+  const [configuring, setConfiguring] = useState(false)
+  const [setupPhase, setSetupPhase] = useState<'idle' | 'funding' | 'signing'>('idle')
+  const [fundingAmount, setFundingAmount] = useState<bigint | null>(null)
+  const [setupStop, setSetupStop] = useState<SetupStop | null>(null)
+  const [confirmingOwner, setConfirmingOwner] = useState(false)
+  const [signingCredential, setSigningCredential] = useState(false)
+  // "Enter with address" with no credential stored for that wallet: the owner key to check the
+  // passkey against, waiting for the user's click.
+  const [entryCheck, setEntryCheck] = useState<{ wallet: Address; pubKeyX: bigint; pubKeyY: bigint } | null>(null)
+  const submitUserOp = useSubmitUserOp()
+  const [guardians, setGuardians] = useState<[string, string, string]>(['', '', ''])
+  const [addressInput, setAddressInput] = useState('')
+  const [addressFocused, setAddressInputFocused] = useState(false)
+  const [selectedWalletType, setSelectedWalletType] = useState<'standard' | 'agent'>('standard')
+  const [wcUri, setWcUri] = useState<string | null>(null)
+  const [disclaimerModal, setDisclaimerModal] = useState<'general' | 'agentInline' | null>(null)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
     // Migration from an older generation, reusing the SAME passkey. The wallet address
     // derives from the public key, so keeping the key means the new address is knowable
     // in advance, identical on every network, and there is no second credential to back
@@ -155,25 +191,6 @@ export default function Home() {
       })()
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [regData, setRegData] = useState<RegistrationData | null>(null)
-  const [configuring, setConfiguring] = useState(false)
-  const [setupPhase, setSetupPhase] = useState<'idle' | 'funding' | 'signing'>('idle')
-  const [fundingAmount, setFundingAmount] = useState<bigint | null>(null)
-  const [setupStop, setSetupStop] = useState<SetupStop | null>(null)
-  const [confirmingOwner, setConfirmingOwner] = useState(false)
-  const [signingCredential, setSigningCredential] = useState(false)
-  // "Enter with address" with no credential stored for that wallet: the owner key to check the
-  // passkey against, waiting for the user's click.
-  const [entryCheck, setEntryCheck] = useState<{ wallet: Address; pubKeyX: bigint; pubKeyY: bigint } | null>(null)
-  const submitUserOp = useSubmitUserOp()
-  const [guardians, setGuardians] = useState<[string, string, string]>(['', '', ''])
-  const [addressInput, setAddressInput] = useState('')
-  const [addressFocused, setAddressInputFocused] = useState(false)
-  const [selectedWalletType, setSelectedWalletType] = useState<'standard' | 'agent'>('standard')
-  const [wcUri, setWcUri] = useState<string | null>(null)
-  const [disclaimerModal, setDisclaimerModal] = useState<'general' | 'agentInline' | null>(null)
 
   // Wagmi hooks — deploy flow
   const { connect, connectors } = useConnect()
@@ -230,12 +247,9 @@ export default function Home() {
     return () => { cancelled = true }
   }, [step, regData, selectedWalletType, network.chainId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { setWalletExists(hasCredential()) }, [])
-
   // Auto-close the WalletConnect QR modal once an account connects
-  useEffect(() => {
-    if (connectedAddress && wcUri) setWcUri(null)
-  }, [connectedAddress, wcUri])
+  const closeWcQr = useCallback(() => setWcUri(null), [])
+  useConnectionEffect({ onConnect: closeWcQr })
 
   /// Registers guardians + credential in one passkey-signed self-call.
   async function registerRecovery(walletAddress: Address, credentialId: string) {
@@ -443,6 +457,17 @@ export default function Home() {
     // pre-V4 wallet is written by whoever deployed it, and a V4 wallet's own CredentialSet is
     // left untouched by a guardian recovery, so after one it names the passkey that was replaced.
     const stored = loadCredential()
+
+    // A BVCC Quantum Wallet has no passkey: its owner key is on the USB device, so it is
+    // entered from the device's own screen, which checks the key against the wallet.
+    try {
+      const client = createPublicClient({ chain: network.viemChain, transport: rpcTransport(network) })
+      const walletType = await client.readContract({ address: wallet, abi: QUANTUM_ACCOUNT_ABI, functionName: 'walletType' })
+      if (walletType === QUANTUM_WALLET_TYPE) {
+        router.push(`/quantum?wallet=${wallet}`)
+        return
+      }
+    } catch { /* not deployed here, or not a BVCC wallet: the checks below decide */ }
 
     if (!stored?.credentialId || stored.walletAddress?.toLowerCase() !== wallet.toLowerCase()) {
       // The passkey is asked in a click of its own: reading the signer can outlast the user
@@ -654,7 +679,7 @@ export default function Home() {
                     display: 'flex', alignItems: 'center', gap: '12px',
                   }}
                 >
-                  <img src={n.logo} alt={n.name} style={{ width: '24px', height: '24px', borderRadius: '50%', flexShrink: 0 }} />
+                  <Image src={n.logo} alt={n.name} width={24} height={24} unoptimized style={{ width: '24px', height: '24px', borderRadius: '50%', flexShrink: 0 }} />
                   <div style={{ flex: 1 }}>
                     <span style={{ fontSize: '14px', fontWeight: isSelected ? '600' : '400', color: isSelected ? C.gold : C.text }}>
                       {n.name}
@@ -1162,246 +1187,324 @@ export default function Home() {
   const addrValid = isAddress(addressInput)
 
   return (
-    <div style={{ minHeight: '100vh', background: 'radial-gradient(ellipse 85% 55% at 72% -12%, rgba(212,175,55,0.11), transparent 58%), #06080f', display: 'flex', alignItems: 'stretch' }}>
+    <div style={{ minHeight: '100vh', background: 'radial-gradient(ellipse 85% 55% at 72% -12%, rgba(212,175,55,0.11), transparent 58%), #06080f' }}>
       <style>{`
         * { box-sizing: border-box; }
-        @media (max-width: 768px) {
-          .landing-left { display: none !important; }
-          .landing-right { padding: 32px 20px !important; justify-content: flex-start !important; padding-top: 60px !important; }
-          .landing-mobile-logo { display: block !important; }
-        }
         input:focus { outline: none; }
         .btn-gold:hover { opacity: 0.88; }
         .btn-outline:hover { border-color: rgba(255,255,255,0.18) !important; }
         .btn-ghost:hover { background: rgba(255,255,255,0.03) !important; }
         .btn-direct:hover { background: rgba(212,175,55,0.12) !important; }
+        .acc-wrap { max-width: 1240px; margin: 0 auto; padding: 36px 32px 56px; }
+        .acc-top { max-width: 520px; margin: 0 auto 44px; }
+        .acc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .acc-card { position: relative; overflow: hidden; display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px 26px; align-items: center; align-content: start;
+          padding: 34px 32px; background: rgba(13,17,23,0.72); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; }
+        .acc-card::before { content: ''; position: absolute; inset: 0; opacity: 0.03; pointer-events: none;
+          background-image: linear-gradient(rgba(212,175,55,0.8) 1px, transparent 1px), linear-gradient(90deg, rgba(212,175,55,0.8) 1px, transparent 1px);
+          background-size: 40px 40px; }
+        .acc-card > * { position: relative; }
+        .acc-actions { display: flex; flex-direction: column; justify-content: center; }
+        .acc-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 22px; min-height: 150px; }
+        .acc-board { width: 58%; max-width: 270px; height: auto; display: block; flex-shrink: 0; margin: 0 0 0 -6px; filter: drop-shadow(0 18px 24px rgba(0,0,0,0.55)); }
+        .acc-board-small { width: 70%; max-width: 170px; height: auto; display: block; margin: 16px auto 0; filter: drop-shadow(0 12px 18px rgba(0,0,0,0.5)); }
+        @media (max-width: 1100px) { .acc-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 640px) {
+          .acc-wrap { padding: 24px 18px 40px; }
+          .acc-card { grid-template-columns: 1fr; padding: 26px 22px; }
+          .acc-head { flex-wrap: wrap; gap: 16px; min-height: 0; }
+        }
       `}</style>
 
-      {/* Left panel — hero */}
-      <div className="landing-left" style={{
-        width: '45%', flexShrink: 0,
-        display: 'flex', flexDirection: 'column',
-        justifyContent: 'center', padding: '64px 56px',
-        borderRight: `1px solid ${C.border}`,
-        position: 'relative',
-      }}>
-        {/* Subtle grid texture */}
-        <div style={{
-          position: 'absolute', inset: 0, opacity: 0.03,
-          backgroundImage: 'linear-gradient(rgba(212,175,55,0.8) 1px, transparent 1px), linear-gradient(90deg, rgba(212,175,55,0.8) 1px, transparent 1px)',
-          backgroundSize: '40px 40px',
-          pointerEvents: 'none',
-        }} />
-
-        <div style={{ position: 'relative' }}>
-          <img src="/bvcc_wallet.png" alt="BVCC Wallet" width={120} height={120} style={{ height: '120px', width: 'auto', objectFit: 'contain', display: 'block', marginBottom: '26px' }} />
-
-          <h2 style={{ fontSize: '34px', fontWeight: '300', color: C.text, margin: '0 0 16px', lineHeight: '1.25', letterSpacing: '-0.025em' }}>
-            {t('appshell.accessHeroTitle1')}<br />
-            <span style={{ fontWeight: '700', background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', WebkitTextFillColor: 'transparent' }}>{t('appshell.accessHeroTitle2')}</span><br />
-            {t('appshell.accessHeroTitle3')}
-          </h2>
-
-          <p style={{ fontSize: '14px', color: C.muted, margin: '0 0 40px', lineHeight: '1.7', maxWidth: '320px' }}>
-            {t('appshell.accessHeroDesc')}
-          </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {[
-              t('appshell.accessFeature1'),
-              t('appshell.accessFeature2'),
-              t('appshell.accessFeature3'),
-            ].map(f => (
-              <div key={f} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: C.gold, flexShrink: 0 }} />
-                <span style={{ fontSize: '13px', color: C.muted }}>{f}</span>
+      <div className="acc-wrap">
+        {/* Top, centred: enter an existing wallet by its address */}
+        <div className="acc-top">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+                <button
+                  onClick={() => { setError(null); setStep('landing') }}
+                  className="btn-ghost"
+                  style={{
+                    background: 'transparent', border: 'none', color: C.muted,
+                    fontSize: '12px', cursor: 'pointer', padding: '4px 0',
+                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                  }}
+                >
+                  {t('appshell.accessBackToHome')}
+                </button>
+                <LanguageSwitcher />
               </div>
-            ))}
-          </div>
+              <h1 style={{ fontSize: '20px', fontWeight: '600', color: C.text, margin: '0 0 6px', letterSpacing: '-0.02em' }}>
+                {t('appshell.accessTitle')}
+              </h1>
+              <p style={{ fontSize: '13px', color: C.muted, margin: '0 0 28px' }}>
+                {t('appshell.accessSubtitle')}
+              </p>
+
+              {/* Address input */}
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ fontSize: '11px', color: C.subtle, letterSpacing: '0.06em', textTransform: 'uppercase', display: 'block', marginBottom: '7px' }}>
+                  {t('appshell.accessContractLabel')}
+                </label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    type="text"
+                    value={addressInput}
+                    onChange={e => { setAddressInput(e.target.value); setError(null); setEntryCheck(null) }}
+                    onFocus={() => setAddressInputFocused(true)}
+                    onBlur={() => setAddressInputFocused(false)}
+                    onKeyDown={e => e.key === 'Enter' && handleEnterAddress()}
+                    placeholder="0x..."
+                    style={{
+                      flex: 1, padding: '11px 14px',
+                      backgroundColor: C.card,
+                      border: `1px solid ${
+                        addressInput.length > 0
+                          ? addrValid ? 'rgba(104,211,145,0.35)' : 'rgba(252,129,129,0.25)'
+                          : addressFocused ? C.borderFocus : C.border
+                      }`,
+                      borderRadius: '9px', color: C.text,
+                      fontSize: '13px', fontFamily: 'monospace',
+                      transition: 'border-color 0.15s',
+                    }}
+                  />
+                  <button
+                    onClick={handleEnterAddress}
+                    disabled={!addrValid}
+                    className="btn-gold"
+                    style={{
+                      padding: '11px 18px', background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)',
+                      border: 'none', borderRadius: '9px',
+                      color: '#1a1505', fontSize: '13px', fontWeight: '700',
+                      cursor: addrValid ? 'pointer' : 'not-allowed',
+                      opacity: addrValid ? 1 : 0.4,
+                      boxShadow: addrValid ? '0 6px 20px -10px rgba(212,175,55,0.6)' : 'none',
+                      transition: 'opacity 0.15s', flexShrink: 0,
+                    }}
+                  >
+                    {t('appshell.accessEnterBtn')}
+                  </button>
+                </div>
+                {addressInput.length > 6 && !addrValid && (
+                  <p style={{ fontSize: '11px', color: C.error, margin: '5px 0 0' }}>{t('appshell.accessInvalidAddress')}</p>
+                )}
+              </div>
+
+              {entryCheck && (
+                <div style={{ marginBottom: '16px', padding: '12px 14px', backgroundColor: C.goldDim, border: `1px solid ${C.goldBorder}`, borderRadius: '6px' }}>
+                  <p style={{ margin: '0 0 10px', fontSize: '12px', color: C.muted, lineHeight: 1.6 }}>
+                    {t('appshell.accessVerifyBody')}
+                  </p>
+                  <button
+                    onClick={handleConfirmEntryPasskey}
+                    disabled={confirmingOwner}
+                    className="btn-gold"
+                    style={{
+                      width: '100%', padding: '11px', background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)',
+                      border: 'none', borderRadius: '8px', color: '#1a1505', fontSize: '13px', fontWeight: '700',
+                      cursor: confirmingOwner ? 'wait' : 'pointer', opacity: confirmingOwner ? 0.7 : 1,
+                    }}
+                  >
+                    {confirmingOwner ? t('appshell.passkeyConfirming') : t('appshell.passkeyConfirmBtn')}
+                  </button>
+                  <button
+                    onClick={() => enterWallet(entryCheck.wallet)}
+                    disabled={confirmingOwner}
+                    style={{ width: '100%', padding: '8px', marginTop: '4px', background: 'transparent', border: 'none', color: C.subtle, fontSize: '12px', cursor: 'pointer' }}
+                  >
+                    {t('appshell.accessVerifySkip')}
+                  </button>
+                  {/* The browser cannot tell "no passkey for this site" from a cancel, so the way out
+                      for an owner whose passkey predates the scoping is shown to everyone, as a condition. */}
+                  <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: C.subtle, lineHeight: 1.5 }}>
+                    {t('appshell.accessOldPasskeyHint')}{' '}
+                    <a href="/docs/recovery" style={{ color: C.gold, textDecoration: 'none', whiteSpace: 'nowrap' }}>
+                      {t('appshell.accessOldPasskeyLink')}
+                    </a>
+                  </p>
+                </div>
+              )}
+
+              {/* Wallet saved on device badge */}
+              {walletExists && (
+                <div style={{ marginBottom: '16px', padding: '10px 14px', backgroundColor: C.goldDim, border: `1px solid ${C.goldBorder}`, borderRadius: '6px' }}>
+                  <p style={{ margin: '0 0 8px', fontSize: '12px', color: C.gold }}>{t('appshell.accessWalletSaved')}</p>
+                  <button
+                    onClick={() => router.push('/wallet')}
+                    className="btn-direct"
+                    style={{
+                      padding: '7px 14px', backgroundColor: 'transparent',
+                      border: `1px solid ${C.goldBorder}`, borderRadius: '5px',
+                      color: C.gold, fontSize: '12px', fontWeight: '500',
+                      cursor: 'pointer', transition: 'background 0.15s',
+                    }}
+                  >
+                    {t('appshell.accessDirectBtn')}
+                  </button>
+                </div>
+              )}
+              {error && <p style={{ fontSize: '12px', color: C.error, margin: '14px 0 0', textAlign: 'center' }}>{error}</p>}
         </div>
-      </div>
 
-      {/* Right panel — form */}
-      <div className="landing-right" style={{
-        flex: 1, display: 'flex', flexDirection: 'column',
-        justifyContent: 'center', alignItems: 'center',
-        padding: '48px 40px',
-      }}>
-        {/* Mobile logo */}
-        <div className="landing-mobile-logo" style={{ display: 'none', marginBottom: '28px', textAlign: 'center' }}>
-          <img src="/bvcc_wallet.png" alt="BVCC Wallet" width={120} height={120} style={{ height: '120px', width: 'auto', objectFit: 'contain', display: 'inline-block' }} />
-        </div>
-
-        <div style={{ width: '100%', maxWidth: '380px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-            <button
-              onClick={() => { setError(null); setStep('landing') }}
-              className="btn-ghost"
-              style={{
-                background: 'transparent', border: 'none', color: C.muted,
-                fontSize: '12px', cursor: 'pointer', padding: '4px 0',
-                display: 'inline-flex', alignItems: 'center', gap: '6px',
-              }}
-            >
-              {t('appshell.accessBackToHome')}
-            </button>
-            <LanguageSwitcher />
-          </div>
-          <h1 style={{ fontSize: '20px', fontWeight: '600', color: C.text, margin: '0 0 6px', letterSpacing: '-0.02em' }}>
-            {t('appshell.accessTitle')}
-          </h1>
-          <p style={{ fontSize: '13px', color: C.muted, margin: '0 0 28px' }}>
-            {t('appshell.accessSubtitle')}
-          </p>
-
-          {/* Address input */}
-          <div style={{ marginBottom: '16px' }}>
-            <label style={{ fontSize: '11px', color: C.subtle, letterSpacing: '0.06em', textTransform: 'uppercase', display: 'block', marginBottom: '7px' }}>
-              {t('appshell.accessContractLabel')}
-            </label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                type="text"
-                value={addressInput}
-                onChange={e => { setAddressInput(e.target.value); setError(null); setEntryCheck(null) }}
-                onFocus={() => setAddressInputFocused(true)}
-                onBlur={() => setAddressInputFocused(false)}
-                onKeyDown={e => e.key === 'Enter' && handleEnterAddress()}
-                placeholder="0x..."
+        <div className="acc-grid">
+          {/* BVCC Wallet (passkey): create or recover */}
+          <section className="acc-card">
+            <div className="acc-head">
+              <Image src="/bvcc_wallet.png" alt="BVCC Wallet" width={1254} height={1254} sizes="150px" style={{ height: '150px', width: 'auto', objectFit: 'contain', display: 'block', flexShrink: 0 }} />
+              <PasskeyMethods label={t('appshell.accessPasskeys')} />
+            </div>
+            <div>
+              <h2 style={{ fontSize: '24px', fontWeight: '300', color: C.text, margin: '0 0 12px', lineHeight: '1.25', letterSpacing: '-0.025em' }}>
+                {t('appshell.accessHeroTitle1')}<br />
+                <span style={{ fontWeight: '700', background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', WebkitTextFillColor: 'transparent' }}>{t('appshell.accessHeroTitle2')}</span><br />
+                {t('appshell.accessHeroTitle3')}
+              </h2>
+              <p style={{ fontSize: '13.5px', color: C.muted, margin: '0 0 22px', lineHeight: '1.65' }}>
+                {t('appshell.accessHeroDesc')}
+              </p>
+              <AccessFeatures items={[t('appshell.accessFeature1'), t('appshell.accessFeature2'), t('appshell.accessFeature3')]} />
+            </div>
+            <div className="acc-actions">
+              {/* Create wallet */}
+              <button
+                onClick={requestCreateWallet}
+                disabled={loading}
+                className="btn-gold"
                 style={{
-                  flex: 1, padding: '11px 14px',
-                  backgroundColor: C.card,
-                  border: `1px solid ${
-                    addressInput.length > 0
-                      ? addrValid ? 'rgba(104,211,145,0.35)' : 'rgba(252,129,129,0.25)'
-                      : addressFocused ? C.borderFocus : C.border
-                  }`,
-                  borderRadius: '9px', color: C.text,
-                  fontSize: '13px', fontFamily: 'monospace',
-                  transition: 'border-color 0.15s',
+                  width: '100%', padding: '13px',
+                  background: loading ? 'rgba(212,175,55,0.7)' : 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)',
+                  border: 'none', borderRadius: '10px',
+                  color: '#1a1505', fontSize: '14px', fontWeight: '700',
+                  cursor: loading ? 'wait' : 'pointer',
+                  boxShadow: loading ? 'none' : '0 8px 26px -10px rgba(212,175,55,0.55)',
+                  transition: 'opacity 0.15s', marginBottom: '10px',
                 }}
+              >
+                {loading ? t('appshell.accessWaitingBiometrics') : t('appshell.accessCreateBtn')}
+              </button>
+
+              {/* Recover */}
+              <button
+                onClick={() => router.push('/recover')}
+                className="btn-outline"
+                style={{
+                  width: '100%', padding: '13px',
+                  backgroundColor: 'transparent',
+                  border: `1px solid ${C.border}`,
+                  borderRadius: '10px', color: C.muted,
+                  fontSize: '14px', fontWeight: '400',
+                  cursor: 'pointer', transition: 'border-color 0.15s',
+                }}
+              >
+                {t('appshell.accessRecoverBtn')}
+              </button>
+            </div>
+          </section>
+
+          {/* BVCC Quantum Wallet: the owner key lives on a USB hardware wallet (ML-DSA-65) */}
+          <section className="acc-card">
+            <div className="acc-head">
+              <Image className="acc-board" src="/quantum-device/s3-logo.webp" alt="BVCC Quantum Wallet on the ESP32-S3 3.5-inch board" width={1100} height={721} sizes="300px" loading="eager" />
+              <BuildItYourself
+                title={t('appshell.accessQuantumBuild')}
+                body={t('appshell.accessQuantumBuildDesc')}
+                docs={t('appshell.accessQuantumDocs')}
               />
+            </div>
+            <div>
+              <h2 style={{ fontSize: '24px', fontWeight: '300', color: C.text, margin: '0 0 12px', lineHeight: '1.25', letterSpacing: '-0.025em' }}>
+                {t('appshell.accessQuantumTitle1')}<br />
+                <span style={{ fontWeight: '700', background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', WebkitTextFillColor: 'transparent' }}>{t('appshell.accessQuantumTitle2')}</span><br />
+                {t('appshell.accessQuantumTitle3')}
+              </h2>
+              <p style={{ fontSize: '13.5px', color: C.muted, margin: '0 0 22px', lineHeight: '1.65' }}>
+                {t('appshell.accessQuantumDesc')}
+              </p>
+              <AccessFeatures items={[t('appshell.accessQuantumFeature1'), t('appshell.accessQuantumFeature2'), t('appshell.accessQuantumFeature3')]} />
+            </div>
+            <div className="acc-actions">
               <button
-                onClick={handleEnterAddress}
-                disabled={!addrValid}
+                onClick={() => router.push('/quantum')}
                 className="btn-gold"
                 style={{
-                  padding: '11px 18px', background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)',
-                  border: 'none', borderRadius: '9px',
-                  color: '#1a1505', fontSize: '13px', fontWeight: '700',
-                  cursor: addrValid ? 'pointer' : 'not-allowed',
-                  opacity: addrValid ? 1 : 0.4,
-                  boxShadow: addrValid ? '0 6px 20px -10px rgba(212,175,55,0.6)' : 'none',
-                  transition: 'opacity 0.15s', flexShrink: 0,
+                  width: '100%', padding: '13px 10px', whiteSpace: 'nowrap',
+                  background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)',
+                  border: 'none', borderRadius: '10px',
+                  color: '#1a1505', fontSize: '14px', fontWeight: '700',
+                  cursor: 'pointer', boxShadow: '0 8px 26px -10px rgba(212,175,55,0.55)',
+                  transition: 'opacity 0.15s',
                 }}
               >
-                {t('appshell.accessEnterBtn')}
+                {t('appshell.accessQuantumBtn')}
               </button>
+              <p style={{ margin: '10px 0 0', fontSize: '11.5px', color: C.subtle, textAlign: 'center' }}>{t('quantum.accessHint')} · USB</p>
+              <Image className="acc-board-small" src="/quantum-device/board-logo.webp" alt="BVCC Quantum Wallet on the 2.8-inch board" width={1100} height={558} sizes="180px" />
             </div>
-            {addressInput.length > 6 && !addrValid && (
-              <p style={{ fontSize: '11px', color: C.error, margin: '5px 0 0' }}>{t('appshell.accessInvalidAddress')}</p>
-            )}
-          </div>
-
-          {entryCheck && (
-            <div style={{ marginBottom: '16px', padding: '12px 14px', backgroundColor: C.goldDim, border: `1px solid ${C.goldBorder}`, borderRadius: '6px' }}>
-              <p style={{ margin: '0 0 10px', fontSize: '12px', color: C.muted, lineHeight: 1.6 }}>
-                {t('appshell.accessVerifyBody')}
-              </p>
-              <button
-                onClick={handleConfirmEntryPasskey}
-                disabled={confirmingOwner}
-                className="btn-gold"
-                style={{
-                  width: '100%', padding: '11px', background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)',
-                  border: 'none', borderRadius: '8px', color: '#1a1505', fontSize: '13px', fontWeight: '700',
-                  cursor: confirmingOwner ? 'wait' : 'pointer', opacity: confirmingOwner ? 0.7 : 1,
-                }}
-              >
-                {confirmingOwner ? t('appshell.passkeyConfirming') : t('appshell.passkeyConfirmBtn')}
-              </button>
-              <button
-                onClick={() => enterWallet(entryCheck.wallet)}
-                disabled={confirmingOwner}
-                style={{ width: '100%', padding: '8px', marginTop: '4px', background: 'transparent', border: 'none', color: C.subtle, fontSize: '12px', cursor: 'pointer' }}
-              >
-                {t('appshell.accessVerifySkip')}
-              </button>
-              {/* The browser cannot tell "no passkey for this site" from a cancel, so the way out
-                  for an owner whose passkey predates the scoping is shown to everyone, as a condition. */}
-              <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: C.subtle, lineHeight: 1.5 }}>
-                {t('appshell.accessOldPasskeyHint')}{' '}
-                <a href="/docs/recovery" style={{ color: C.gold, textDecoration: 'none', whiteSpace: 'nowrap' }}>
-                  {t('appshell.accessOldPasskeyLink')}
-                </a>
-              </p>
-            </div>
-          )}
-
-          {/* Wallet saved on device badge */}
-          {walletExists && (
-            <div style={{ marginBottom: '16px', padding: '10px 14px', backgroundColor: C.goldDim, border: `1px solid ${C.goldBorder}`, borderRadius: '6px' }}>
-              <p style={{ margin: '0 0 8px', fontSize: '12px', color: C.gold }}>{t('appshell.accessWalletSaved')}</p>
-              <button
-                onClick={() => router.push('/wallet')}
-                className="btn-direct"
-                style={{
-                  padding: '7px 14px', backgroundColor: 'transparent',
-                  border: `1px solid ${C.goldBorder}`, borderRadius: '5px',
-                  color: C.gold, fontSize: '12px', fontWeight: '500',
-                  cursor: 'pointer', transition: 'background 0.15s',
-                }}
-              >
-                {t('appshell.accessDirectBtn')}
-              </button>
-            </div>
-          )}
-
-          {/* Divider */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '20px 0' }}>
-            <div style={{ flex: 1, height: '1px', backgroundColor: C.border }} />
-            <span style={{ fontSize: '11px', color: C.subtle, letterSpacing: '0.06em' }}>{t('appshell.accessOr')}</span>
-            <div style={{ flex: 1, height: '1px', backgroundColor: C.border }} />
-          </div>
-
-          {/* Create wallet */}
-          <button
-            onClick={requestCreateWallet}
-            disabled={loading}
-            className="btn-gold"
-            style={{
-              width: '100%', padding: '13px',
-              background: loading ? 'rgba(212,175,55,0.7)' : 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)',
-              border: 'none', borderRadius: '10px',
-              color: '#1a1505', fontSize: '14px', fontWeight: '700',
-              cursor: loading ? 'wait' : 'pointer',
-              boxShadow: loading ? 'none' : '0 8px 26px -10px rgba(212,175,55,0.55)',
-              transition: 'opacity 0.15s', marginBottom: '10px',
-            }}
-          >
-            {loading ? t('appshell.accessWaitingBiometrics') : t('appshell.accessCreateBtn')}
-          </button>
-
-          {/* Recover */}
-          <button
-            onClick={() => router.push('/recover')}
-            className="btn-outline"
-            style={{
-              width: '100%', padding: '13px',
-              backgroundColor: 'transparent',
-              border: `1px solid ${C.border}`,
-              borderRadius: '10px', color: C.muted,
-              fontSize: '14px', fontWeight: '400',
-              cursor: 'pointer', transition: 'border-color 0.15s',
-            }}
-          >
-            {t('appshell.accessRecoverBtn')}
-          </button>
-
-          {error && <p style={{ fontSize: '12px', color: C.error, margin: '14px 0 0', textAlign: 'center' }}>{error}</p>}
+          </section>
         </div>
       </div>
       {disclaimerEl}
+    </div>
+  )
+}
+
+/** Passkeys and the authenticators that hold them (generic icons, named; no third-party logos). */
+function PasskeyMethods({ label }: { label: string }) {
+  const icon = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+  const methods: [string, React.ReactNode][] = [
+    ['Face ID', <svg key="f" {...icon} aria-hidden><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" /><path d="M9 9v1.5M15 9v1.5M12 9v3.5h-1M9 15.5c1.7 1.3 4.3 1.3 6 0" /></svg>],
+    ['YubiKey', <svg key="y" {...icon} aria-hidden><path d="M9 2h6v6H9z" /><rect x="6" y="8" width="12" height="14" rx="3" /><circle cx="12" cy="15" r="2.5" /></svg>],
+    ['Windows Hello', <svg key="w" {...icon} aria-hidden><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>],
+    ['Android', <svg key="a" {...icon} aria-hidden><path d="M7.5 6.6A6 6 0 0 1 18 10.5c0 1.4-.1 2.8-.4 4.1M6 10.5c0 1.6-.4 3-1 4.3M9 10.7A3 3 0 0 1 15 11c0 2.6-.6 5-1.7 7M12 11.5c0 3-1 5.5-2.5 7.5" /></svg>],
+  ]
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', color: C.gold }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <circle cx="9" cy="7" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6 1.2 0 2.3.3 3.2.9" />
+          <circle cx="17.5" cy="12.5" r="2.5" /><path d="M17.5 15v6M17.5 18.5h2M17.5 20.5h1.5" />
+        </svg>
+        <span style={{ fontSize: '13px', fontWeight: 600, letterSpacing: '0.02em' }}>{label}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)', gap: '8px 10px' }}>
+        {methods.map(([name, svg]) => (
+          <span key={name} style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '6px 10px 6px 8px', fontSize: '12px', color: C.muted, border: `1px solid ${C.border}`, borderRadius: '8px', whiteSpace: 'nowrap' }}>
+            {svg}{name}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** "Build it yourself", with a link to the documentation (which links the build guide). */
+function BuildItYourself({ title, body, docs }: { title: string; body: string; docs: string }) {
+  const link: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 10px', fontSize: '12px', color: C.muted, border: `1px solid ${C.border}`, borderRadius: '8px', textDecoration: 'none', whiteSpace: 'nowrap' }
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', color: C.gold }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />
+        </svg>
+        <span style={{ fontSize: '13px', fontWeight: 600, letterSpacing: '0.02em' }}>{title}</span>
+      </div>
+      <p style={{ margin: '0 0 12px', fontSize: '12px', color: C.subtle, lineHeight: 1.5 }}>{body}</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        <a href="/docs/quantum" style={link}>{docs} →</a>
+      </div>
+    </div>
+  )
+}
+
+/** The bullet list of an access card. */
+function AccessFeatures({ items }: { items: string[] }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+      {items.map(f => (
+        <div key={f} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: C.gold, flexShrink: 0 }} />
+          <span style={{ fontSize: '13px', color: C.muted }}>{f}</span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -1410,11 +1513,12 @@ function StepHeader({ n }: { n: number }) {
   const { t } = useI18n()
   return (
     <div style={{ marginBottom: '26px', textAlign: 'center' }}>
-      <img
+      <Image
         src="/bvcc_wallet.png"
         alt="BVCC Wallet"
-        width={120}
-        height={120}
+        width={1254}
+        height={1254}
+        sizes="120px"
         style={{ height: '120px', width: 'auto', objectFit: 'contain', display: 'block', margin: '0 auto 22px' }}
       />
       <div style={{ display: 'flex', gap: '5px', marginBottom: '10px' }}>

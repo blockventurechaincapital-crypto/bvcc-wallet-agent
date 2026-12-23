@@ -116,6 +116,7 @@ const jsonLd = {
         'ERC-4337 account abstraction and ERC-7821 batch execution',
         'No KYC, no email',
         'Open source and self-hostable',
+        'BVCC Quantum Wallet: an ERC-4337 account owned by an ML-DSA-65 (FIPS 204) post-quantum key on a do-it-yourself USB hardware signer',
       ],
       isAccessibleForFree: true,
       publisher: { '@id': 'https://www.blockventurechaincapital.com/#organization' },
@@ -178,7 +179,7 @@ const jsonLd = {
           name: 'Has the BVCC Agent Wallet been audited?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Not by an independent third party. The contracts went through an internal security review, published in full in English and Spanish: 30 findings across every generation, from V1 to V5, with their fixes. On V5, the current generation, nothing is open: 26 findings are fixed and 4 are documented trust assumptions. The V5 review rounds were run with AI analysis tools. All 72 V5 contracts are source-verified on the block explorers.',
+            text: 'Not by an independent third party. The contracts went through an internal security review, published in full in English and Spanish: 31 findings across every generation, from V1 to V5, with their fixes. On V5, the current generation, nothing is open: 27 findings are fixed and 4 are documented trust assumptions. The V5 review rounds were run with AI analysis tools. All 78 V5 contracts are source-verified on the block explorers.',
           },
         },
         {
@@ -187,6 +188,14 @@ const jsonLd = {
           acceptedAnswer: {
             '@type': 'Answer',
             text: 'Yes. The BVCC Agent Wallet is open source and self-hostable, with its code on GitHub. Smart contracts may still contain bugs — it is Public Beta, so use it accordingly.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'What is the BVCC Quantum Wallet?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'An ERC-4337 smart account whose only owner is an ML-DSA-65 (FIPS 204) post-quantum key held by a USB hardware device. The device shows each operation on its own screen and signs only after you approve it there; the account verifies the signature on-chain. Verifying ML-DSA-65 costs about 3.9 million gas per operation, so it is cheapest on Layer 2 networks. You build the device yourself: this first version runs on an inexpensive ESP32 board with no secure element, and later versions will move to more secure boards. It runs on Ethereum, Arbitrum One, Base, BNB Chain and Polygon, and on the Arbitrum Sepolia testnet. It is experimental: neither its code nor some of the libraries it uses have been audited by a third party yet. If you use it on a mainnet, use small amounts and do so at your own risk.',
           },
         },
       ],

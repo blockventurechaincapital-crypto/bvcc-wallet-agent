@@ -1,19 +1,23 @@
 {
   "name": "bvcc_wallet",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/csp-hashes.mjs",
+    "build": "node scripts/check-quantum-modules.mjs && node scripts/check-firmware-manifest.mjs && next build && node scripts/csp-hashes.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "check:quantum": "node scripts/check-quantum-modules.mjs && node scripts/check-firmware-manifest.mjs"
   },
   "dependencies": {
+    "@noble/hashes": "1.8.0",
+    "@noble/post-quantum": "0.7.1",
     "@tanstack/react-query": "^5.100.14",
     "@walletconnect/ethereum-provider": "^2.23.9",
     "@walletconnect/utils": "^2.23.9",
     "@walletconnect/web3wallet": "^1.16.1",
     "cbor-x": "^1.6.4",
+    "esptool-js": "0.7.1",
     "next": "16.3.5",
     "permissionless": "^0.3.5",
     "qrcode.react": "^4.2.0",

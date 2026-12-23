@@ -25,13 +25,14 @@ import { allowances } from './ns/allowances'
 import { positions } from './ns/positions'
 import { press } from './ns/press'
 import { wcdecode } from './ns/wcdecode'
+import { quantum } from './ns/quantum'
 
 export type Lang = 'en' | 'es'
 
 const parts = [
   common, nav, appshell, marketing, dashboard, send, swap, receive, bridge,
   transactions, addressbook, settings, recovery, agents, dapps, connect, components,
-  disclaimer, legal, allowances, positions, walletversion, press, wcdecode,
+  disclaimer, legal, allowances, positions, walletversion, press, wcdecode, quantum,
 ]
 
 function build(lang: Lang): Record<string, unknown> {
