@@ -48,6 +48,7 @@ export const DAPPS: DApp[] = [
   { id: 'lido', name: 'Lido', desc: 'Staking líquido de ETH. Gana recompensas sin lockup.', url: 'https://stake.lido.fi', color: '#00A3FF', logo: 'https://icons.llama.fi/lido.png', category: 'Yield', chains: [1] },
   { id: 'yearn', name: 'Yearn Finance', desc: 'Optimizador de yield automatizado para DeFi.', url: 'https://yearn.fi', color: '#006AE3', logo: 'https://icons.llama.fi/yearn-finance.png', category: 'Yield', chains: [1, 42161] },
   { id: 'eigenlayer', name: 'EigenLayer', desc: 'Restaking de ETH para asegurar otros protocolos.', url: 'https://app.eigenlayer.xyz', color: '#7C3AED', logo: 'https://icons.llama.fi/eigenlayer.png', category: 'Yield', chains: [1] },
+  { id: 'bitpont-earn', name: 'Bitpont Earn', desc: 'Compara mercados de préstamo y liquidez por red y activo.', url: 'https://www.bitpont.com/earn/', color: '#146C64', logo: 'https://www.bitpont.com/assets/bitpont-logo.png', category: 'Yield', chains: [1, 8453, 42161] },
   // NFT
   { id: 'opensea', name: 'OpenSea', desc: 'El mayor marketplace de NFTs del ecosistema Web3.', url: 'https://opensea.io', color: '#2081E2', logo: 'https://icons.llama.fi/opensea.png', category: 'NFT', chains: [1, 8453, 42161] },
   { id: 'blur', name: 'Blur', desc: 'Marketplace NFT profesional con herramientas avanzadas.', url: 'https://blur.io', color: '#FF6320', logo: 'https://icons.llama.fi/blur.png', category: 'NFT', chains: [1] },
