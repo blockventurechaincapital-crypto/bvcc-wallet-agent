@@ -5,6 +5,7 @@ import { readGuardians } from './walletGeneration'
 import { BVCC_WALLET_ABI, WALLET_TYPE_ABI } from './abis'
 import type { NetworkConfig } from './networks'
 import { rpcTransport } from './rpc'
+import { quantumWalletFor } from './quantum/wallet'
 
 export type AccountStatus = {
   deployed: boolean
@@ -21,7 +22,8 @@ async function fetchStatus(address: string, network: NetworkConfig): Promise<Acc
   const deployed = !!code && code !== '0x'
 
   if (!deployed) {
-    return { deployed: false, walletType: 0, nonce: 0, guardianCount: 0 }
+    // Not on this network yet: a BVCC Quantum Wallet this browser entered stays one here.
+    return { deployed: false, walletType: quantumWalletFor(address) ? 2 : 0, nonce: 0, guardianCount: 0 }
   }
 
   const [wType, nonce, slots] = await Promise.all([

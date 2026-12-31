@@ -3,6 +3,8 @@ import { useAccountStatus } from '@/lib/useAccountStatus'
 import { useNetwork } from '@/lib/NetworkContext'
 import { useI18n } from '@/lib/i18n/I18nContext'
 import DeployOnNetwork from '@/components/DeployOnNetwork'
+import { useRouter } from 'next/navigation'
+import { quantumWalletFor } from '@/lib/quantum/wallet'
 
 function Item({ label, value, accent }: { label: string; value: React.ReactNode; accent?: boolean }) {
   return (
@@ -21,10 +23,17 @@ export default function AccountStatusCard({ address }: { address: string }) {
   const { network } = useNetwork()
   const { t } = useI18n()
   const { data, isLoading } = useAccountStatus(address || null, network)
+  const router = useRouter()
 
   if (!address) return null
 
   const deployed = data?.deployed ?? false
+  // A BVCC Quantum Wallet is created on another network from its device, on /quantum, and
+  // only where that network lists the same factory and logic (else the address would differ).
+  const quantum = data?.walletType === 2 ? quantumWalletFor(address) : null
+  const quantumHere = !!quantum && network.quantumGenerations.some((g) =>
+    g.factory.toLowerCase() === quantum.factory.toLowerCase()
+    && g.implementation.toLowerCase() === quantum.implementation.toLowerCase())
 
   return (
     <div className="fade-in" style={{
@@ -50,7 +59,29 @@ export default function AccountStatusCard({ address }: { address: string }) {
         <Item label={t('dashboard.accountGuardians')} value={isLoading ? '…' : data?.walletType === 2 ? '—' : `${data?.guardianCount ?? 0} / 3`} />
       </div>
 
-      {!isLoading && !deployed && network.contracts.factory && (
+      {!isLoading && !deployed && data?.walletType === 2 && (
+        <div style={{ marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+          <p style={{ margin: 0, fontSize: '12px', color: '#8892a4', lineHeight: 1.5, flex: '1 1 240px' }}>
+            {quantumHere
+              ? t('quantum.createHere', { network: network.name })
+              : t('quantum.notDeployed', { network: network.name })}
+          </p>
+          {quantumHere && (
+            <button
+              onClick={() => router.push(`/quantum?wallet=${address}`)}
+              style={{
+                padding: '8px 14px', fontSize: '12px', fontWeight: 600, color: '#06080f',
+                background: 'linear-gradient(115deg,#f5d76e,#d4af37,#ecc84a)', border: 'none',
+                borderRadius: '6px', cursor: 'pointer', boxShadow: '0 0 14px rgba(212,175,55,0.25)',
+              }}
+            >
+              {t('quantum.createHereBtn')}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!isLoading && !deployed && data?.walletType !== 2 && network.contracts.factory && (
         <div style={{ marginTop: '14px' }}>
           <DeployOnNetwork address={address} />
         </div>

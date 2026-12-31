@@ -162,6 +162,8 @@ export const quantum = {
       waitingDevice: 'Approve on the device…',
       notAvailable: 'Not available for BVCC Quantum Wallet accounts yet.',
       typeQuantum: 'BVCC Quantum Wallet',
+      createHere: 'Your BVCC Quantum Wallet is not on {network} yet. Create it here with your device: same address, same key.',
+      createHereBtn: 'Create on this network',
 
       permitHint: 'If the dApp puts this permit inside its next transaction (Uniswap does), the network checks two quantum signatures and the gas nearly doubles. Cheaper: reject it, turn on “Atomic batch signing (EIP-5792)” in Settings, connect the dApp again and review every call of the batch.',
       blindTypedNotice: 'The device does not decode this typed data. It can sign it only blind, with BLIND TYPED DATA on (Settings > Security): its screen will show the app, the contract, the network, the type and a hash, but not what the data authorizes. Do it only for a dApp you trust; one signature can give away tokens. It turns itself off after one blind signature and when the device locks.',
@@ -370,6 +372,8 @@ export const quantum = {
       waitingDevice: 'Aprueba en el dispositivo…',
       notAvailable: 'Todavía no disponible para cuentas BVCC Quantum Wallet.',
       typeQuantum: 'BVCC Quantum Wallet',
+      createHere: 'Tu BVCC Quantum Wallet todavía no está en {network}. Créala aquí con tu dispositivo: misma dirección, misma clave.',
+      createHereBtn: 'Crear en esta red',
       permitHint: 'Si la dApp mete este permiso en su siguiente transacción (Uniswap lo hace), la red comprueba dos firmas cuánticas y el gas casi se duplica. Más barato: recházalo, activa «Firmas en lote atómicas (EIP-5792)» en Ajustes, vuelve a conectar la dApp y revisa cada llamada del lote.',
       blindTypedNotice: 'El dispositivo no descodifica estos datos estructurados. Solo puede firmarlos a ciegas, con BLIND TYPED DATA activado (Settings > Security): su pantalla mostrará la app, el contrato, la red, el tipo y una huella, pero no lo que autorizan. Hazlo solo con una dApp de confianza; una sola firma puede entregar tokens. Se apaga sola después de una firma a ciegas y al bloquearse el dispositivo.',
 
