@@ -139,18 +139,8 @@ function urFlavor(target: string): UrFlavor {
   return 'uniswap'
 }
 
-const INFRA = [
-  '0x000000000022d473030f116ddee9f6b43ac78ba3', // Permit2 (todas las redes)
-  // Uniswap V3 NonfungiblePositionManager
-  '0xc36442b4a4522e871399cd717abdd847ab11fe88', // Ethereum / Arbitrum One
-  '0x03a520b32c04bf3beef7beb72e919cf822ed34f1', // Base
-  '0x7b8a01b39d58278b5de7e48c8449c9f4f5170613', // BNB Chain
-  '0x6b2937bde17889edcf8fbd8de31c3c2a70bc4d65', // Arbitrum Sepolia
-  // Uniswap V4 PositionManager
-  '0xbd216513d74c8cf14cf4747e6aaa6420ff64ee9e', // Ethereum
-  '0xd88f38f930b7952f2db2432cb002e7abbf3dd869', // Arbitrum One
-  '0x7c5f5a4bbd8fd63184577525326123b519429bdc', // Base
-  '0x7a4a5c919ae2541aed11041a1aeee68f1287f95b', // BNB Chain
+/** Uniswap's Universal Routers (execute with Uniswap's command table); see the notes inside. */
+export const UNISWAP_UNIVERSAL_ROUTERS = [
   // Uniswap Universal Router (swaps desde app.uniswap.org).
   //
   // ⚠️ Esta lista CADUCA: Uniswap despliega routers nuevos y la interfaz empieza a
@@ -193,6 +183,21 @@ const INFRA = [
   '0xd6145b2d3f379919e8cdeda7b97e37c4b2ca9c40', // Base — 2.1.2
   '0xdc264714f68d84cf29bc605589405e78bdbe7c9f', // BNB Chain y Polygon — 2.1.2
   '0xec7be89e9d109e7e3fec59c222cf297125fefda2', // Polygon — 1.2
+]
+
+const INFRA = [
+  '0x000000000022d473030f116ddee9f6b43ac78ba3', // Permit2 (todas las redes)
+  // Uniswap V3 NonfungiblePositionManager
+  '0xc36442b4a4522e871399cd717abdd847ab11fe88', // Ethereum / Arbitrum One
+  '0x03a520b32c04bf3beef7beb72e919cf822ed34f1', // Base
+  '0x7b8a01b39d58278b5de7e48c8449c9f4f5170613', // BNB Chain
+  '0x6b2937bde17889edcf8fbd8de31c3c2a70bc4d65', // Arbitrum Sepolia
+  // Uniswap V4 PositionManager
+  '0xbd216513d74c8cf14cf4747e6aaa6420ff64ee9e', // Ethereum
+  '0xd88f38f930b7952f2db2432cb002e7abbf3dd869', // Arbitrum One
+  '0x7c5f5a4bbd8fd63184577525326123b519429bdc', // Base
+  '0x7a4a5c919ae2541aed11041a1aeee68f1287f95b', // BNB Chain
+  ...UNISWAP_UNIVERSAL_ROUTERS,
   // PancakeSwap. Entra por su PROPIA documentación de despliegues
   // (pancakeswap/pancake-developer: contracts/universal-router/addresses.md y
   // contracts/permit2/addresses.md), con el mismo criterio que Uniswap entra por la

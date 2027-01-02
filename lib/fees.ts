@@ -8,6 +8,9 @@ export const FEE_DENOMINATOR = 1_000_000n
 export const FEE_NUMERATOR_STANDARD = 500n // 0.05%
 export const FEE_NUMERATOR_AGENT = 1500n // 0.15%
 
+/** Treasury of the BVCC fee (the contracts' immutable `BVCC_FEE_WALLET`, the same on every network). */
+export const BVCC_FEE_WALLET = '0x3e3eb089169a7315a994947465ce5f5FC3A307D4'
+
 export type WalletTypeValue = 0 | 1 | 2 | null
 
 /** Numerador de fee del wallet activo. Ante duda (null) asume el mayor, para no prometer de menos. */

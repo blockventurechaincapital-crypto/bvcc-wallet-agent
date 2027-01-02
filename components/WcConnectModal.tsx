@@ -32,6 +32,9 @@ import { waitForUserOp, txUrl } from '@/lib/waitForUserOp'
 import { suggestGasFees } from '@/lib/gasFees'
 import { rpcTransport } from '@/lib/rpc'
 import { sanitizeTokenMeta, safeDecimals } from '@/lib/tokenMeta'
+import { withSwapFee, swapFeeApplies, type RouterCall } from '@/lib/routerFee'
+import { useWalletType } from '@/lib/useWalletType'
+import { FEE_NUMERATOR_AGENT, FEE_NUMERATOR_STANDARD, feeRateLabel } from '@/lib/fees'
 
 const ERC1271_ABI = [{
   name: 'isValidSignature',
@@ -146,7 +149,7 @@ function ExplorerAddress({ addr, explorerBase }: { addr: string; explorerBase?: 
 }
 
 // Una fila de call con su badge de riesgo (usada en tx única y en batch).
-function CallRow({ index, risk, explorerBase, t }: { index?: number; risk: CallRisk; explorerBase?: string; t: Tr }) {
+function CallRow({ index, risk, explorerBase, t, feeNote }: { index?: number; risk: CallRisk; explorerBase?: string; t: Tr; feeNote?: string }) {
   return (
     <div style={{ borderTop: index && index > 0 ? '1px solid rgba(255,255,255,0.04)' : undefined, paddingTop: index ? '8px' : 0, marginTop: index ? '8px' : 0 }}>
       {risk.summary && (
@@ -163,6 +166,9 @@ function CallRow({ index, risk, explorerBase, t }: { index?: number; risk: CallR
         </span>
         <span style={{ color: RISK_COLOR[risk.level] }}>{risk.summary ? '' : RISK_DOT[risk.level] + ' '}{risk.fn}</span>
       </div>
+      {feeNote && (
+        <div style={{ marginTop: '4px', color: '#D4AF37', fontSize: '11px' }}>{feeNote}</div>
+      )}
       {risk.warn && (
         <div style={{ marginTop: '4px', color: RISK_COLOR[risk.level], fontSize: '10px' }}>⚠️ {risk.warn}</div>
       )}
@@ -253,10 +259,15 @@ export default function WcConnectModal({
   credentialId,
 }: WcConnectModalProps) {
   const { network: currentNetwork } = useNetwork()
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const submitUserOp = useSubmitUserOp()
   // A BVCC Quantum Wallet signs on its USB device instead of a passkey (lib/quantum).
   const quantum = quantumWalletFor(walletAddress)
+  // The wallet's own fee rate, in basis points, for swaps that pay the native coin (lib/routerFee.ts).
+  // Unknown type: none is added.
+  const { walletType } = useWalletType()
+  const nativeFeeBips = quantum || walletType === 2 || walletType === 1 ? FEE_NUMERATOR_AGENT / 100n
+    : walletType === 0 ? FEE_NUMERATOR_STANDARD / 100n : 0n
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState('')
   // Resultado confirmado, pendiente de que el usuario lo vea. Antes se llamaba a
@@ -450,6 +461,19 @@ export default function WcConnectModal({
     return () => { cancelled = true }
   }, [callTokens, tokensLeidos, publicClient])
 
+  // The BVCC fee line of each call, where the fee applies (lib/routerFee.ts).
+  const feeNotes = useMemo(() => effectiveCalls.map((c) => {
+    try {
+      const original = toCall(c)
+      const sent = withSwapFee(original, walletAddress as Address, network.chainId, nativeFeeBips)
+      if (!swapFeeApplies(original, sent, walletAddress as Address, network.chainId)) return undefined
+      const rate = feeRateLabel(nativeFeeBips * 100n)
+      return nativeFeeBips ? t('connect.swapFee', { rate: lang === 'es' ? rate.replace('.', ',') : rate }) : t('connect.swapFeeNoRate')
+    } catch {
+      return undefined
+    }
+  }), [effectiveCalls, walletAddress, network.chainId, nativeFeeBips, t, lang]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const seqMode = method === 'wallet_sendCalls' && !atomicMode
 
   // A quantum wallet's device signs up to 8 KB of callData: say so before the user approves.
@@ -634,13 +658,17 @@ export default function WcConnectModal({
     }
   }
 
-  // calls → tuple[] de ejecución ERC-7821
-  function toExec(calls: WcCall[]) {
-    return calls.map((c) => ({
+  // calls → tuple[] de ejecución ERC-7821. A Uniswap Universal Router swap gets the BVCC fee
+  // applied to what it pays, an ERC-20 or the native coin (lib/routerFee.ts).
+  function toCall(c: WcCall): RouterCall {
+    return {
       target: ((c.to ?? c.target) ?? walletAddress) as Address,
       value: c.value ? BigInt(c.value) : 0n,
       callData: (c.data && c.data !== '0x') ? c.data as Hex : '0x' as Hex,
-    }))
+    }
+  }
+  function toExec(calls: WcCall[]) {
+    return calls.map((c) => withSwapFee(toCall(c), walletAddress as Address, network.chainId, nativeFeeBips))
   }
 
   // Estima precio de gas + callGasLimit. callGasLimit = suma de estimaciones por
@@ -1100,7 +1128,7 @@ export default function WcConnectModal({
               {risks[0] && (
                 <>
                   <div style={{ height: '1px', backgroundColor: 'rgba(255,255,255,0.04)', margin: '8px 0' }} />
-                  <CallRow risk={risks[0]} explorerBase={network.blockExplorer.url} t={t} />
+                  <CallRow risk={risks[0]} explorerBase={network.blockExplorer.url} t={t} feeNote={feeNotes[0]} />
                   {approveEditor(0)}
                 </>
               )}
@@ -1120,8 +1148,8 @@ export default function WcConnectModal({
                 </span>
               </div>
               {seqMode
-                ? (risks[seqIndex] && <>{<CallRow risk={risks[seqIndex]} explorerBase={network.blockExplorer.url} t={t} />}{approveEditor(seqIndex)}</>)
-                : risks.map((r, i) => <div key={i}><CallRow index={i} risk={r} explorerBase={network.blockExplorer.url} t={t} />{approveEditor(i)}</div>)}
+                ? (risks[seqIndex] && <>{<CallRow risk={risks[seqIndex]} explorerBase={network.blockExplorer.url} t={t} feeNote={feeNotes[seqIndex]} />}{approveEditor(seqIndex)}</>)
+                : risks.map((r, i) => <div key={i}><CallRow index={i} risk={r} explorerBase={network.blockExplorer.url} t={t} feeNote={feeNotes[i]} />{approveEditor(i)}</div>)}
             </>
           )}
 

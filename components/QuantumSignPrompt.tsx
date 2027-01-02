@@ -1,5 +1,7 @@
 'use client'
 import { useSigningPrompt, type DeviceScreen } from '@/lib/quantum/wallet'
+import { useQuantumDevice } from '@/lib/quantum/device'
+import { compareVersions } from '@/lib/quantum/update.js'
 import { useI18n } from '@/lib/i18n/I18nContext'
 
 const C = {
@@ -46,6 +48,7 @@ function RowText({ row }: { row: Row }) {
 export default function QuantumSignPrompt() {
   const prompt = useSigningPrompt()
   const { t } = useI18n()
+  const device = useQuantumDevice()
   if (!prompt) return null
 
   const title = prompt.kind === 'bind' ? t('quantum.promptBind')
@@ -59,6 +62,9 @@ export default function QuantumSignPrompt() {
     : prompt.kind === 'contact' ? t('quantum.promptReviewContact')
     : t('quantum.promptReview', { n: prompt.screens.length })
   const hasWarnings = prompt.screens.some((s) => s.rows.some((r) => r.warn))
+  // These screens are firmware 1.4.9's. Before it, a board shows the BVCC fee a router pays as an app fee.
+  const oldFeeText = !!device && compareVersions(device.firmware, '1.4.9') < 0
+    && prompt.screens.some((s) => s.rows.some((r) => r.text.startsWith('BVCC fee:')))
 
   return (
     <div
@@ -82,6 +88,9 @@ export default function QuantumSignPrompt() {
         {prompt.stage !== 'preparing' && prompt.screens.map((s) => <Screen key={s.title} screen={s} />)}
         {hasWarnings && prompt.stage === 'review' && (
           <p style={{ margin: '4px 0 0', fontSize: '12px', color: C.warn }}>{t('quantum.promptWarnLegend')}</p>
+        )}
+        {oldFeeText && prompt.stage === 'review' && (
+          <p style={{ margin: '4px 0 0', fontSize: '12px', color: C.warn }}>{t('quantum.promptOldFirmwareFee', { version: device.firmware })}</p>
         )}
       </div>
     </div>
